@@ -1,0 +1,519 @@
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const state = { folders: [], files: [], alerts: [], events: [], settings: null, view: 'overview', latestEventId: 0, hasInitialData: false, refreshError: '' };
+let quickSearchTimer;
+
+const eventMeta = {
+  added: { label: 'Tập tin mới', icon: '+' }, modified: { label: 'Đã chỉnh sửa', icon: '↻' },
+  deleted: { label: 'Đã xóa', icon: '−' }, renamed: { label: 'Đổi tên', icon: '⇄' },
+  baseline: { label: 'Tạo mốc đối chiếu', icon: '✓' }, restored: { label: 'Đã khôi phục', icon: '✓' },
+  scan: { label: 'Hoàn tất quét', icon: '⌕' },
+  scan_error: { label: 'Lỗi quét', icon: '!' }, folder_added: { label: 'Thêm thư mục', icon: '+' },
+  folder_removed: { label: 'Gỡ thư mục', icon: '−' }, folder_paused: { label: 'Tạm dừng thư mục', icon: 'Ⅱ' },
+  folder_resumed: { label: 'Tiếp tục thư mục', icon: '▶' }, manual_scan: { label: 'Quét thủ công', icon: '⌕' },
+  automatic_scan: { label: 'Quét tự động', icon: '↻' }, startup_scan: { label: 'Quét khi khởi động', icon: '↻' },
+  realtime_scan: { label: 'Quét theo sự kiện', icon: '⌁' }, settings_scan: { label: 'Quét sau khi đổi ngoại lệ', icon: '⌕' }, baseline_scan: { label: 'Quét baseline', icon: '✓' },
+  acknowledged: { label: 'Chấp nhận thay đổi', icon: '✓' }, alert_dismissed: { label: 'Đóng cảnh báo', icon: '−' },
+  settings_saved: { label: 'Lưu cài đặt', icon: '⚙' }, database_backup: { label: 'Sao lưu database', icon: '↓' },
+  history_cleared: { label: 'Xóa nhật ký cũ', icon: '−' }
+};
+const statusMeta = {
+  intact: { label: 'Nguyên vẹn', className: 'status-intact' }, modified: { label: 'Đã chỉnh sửa', className: 'status-modified' },
+  deleted: { label: 'Bị xóa', className: 'status-deleted' }, added: { label: 'Mới thêm', className: 'status-added' },
+  pending: { label: 'Chưa quét', className: 'status-pending' }
+};
+const viewTitles = { overview: 'Tổng quan', folders: 'Thư mục giám sát', files: 'Tập tin', alerts: 'Cảnh báo', history: 'Lịch sử hoạt động', settings: 'Cài đặt' };
+
+function make(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+function pathName(path = '') { return path.split(/[\\/]/).filter(Boolean).pop() || path; }
+function formatDate(value, year = false) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Chưa quét';
+  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', ...(year ? { year: 'numeric' } : {}), hour: '2-digit', minute: '2-digit' }).format(date);
+}
+function formatSize(value) {
+  if (value < 1024) return `${value} B`;
+  const units = ['KB', 'MB', 'GB', 'TB']; let size = value / 1024; let index = 0;
+  while (size >= 1024 && index < units.length - 1) { size /= 1024; index++; }
+  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(size)} ${units[index]}`;
+}
+
+function showToast(message, type = 'success') {
+  const toast = make('div', 'toast'); toast.dataset.type = type;
+  toast.append(make('span', 'toast-mark', type === 'success' ? '✓' : '!'), make('span', '', message));
+  $('#toast-region').append(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 230); }, 3600);
+}
+function showRequestError(error) {
+  const message = error instanceof TypeError ? 'Không thể kết nối FileGuard. Hãy kiểm tra ứng dụng đang chạy.' : error?.message || 'Yêu cầu không hoàn tất.';
+  showToast(message, 'error');
+}
+async function api(url, options = {}) {
+  let response;
+  try {
+    response = await fetch(url, { ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
+  } catch (error) { throw error; }
+  if (!response.ok) {
+    let message = `Yêu cầu thất bại (${response.status}).`;
+    try { const body = await response.json(); message = body.error || body.detail || body.title || message; } catch { /* Empty framework response. */ }
+    throw new Error(message);
+  }
+  if (response.status === 204) return null;
+  const type = response.headers.get('content-type') || '';
+  return type.includes('application/json') ? response.json() : response.blob();
+}
+async function withLoading(button, label, action) {
+  if (!button) return action();
+  const html = button.innerHTML; button.disabled = true; button.classList.add('is-loading');
+  button.innerHTML = `<span class="loading-spinner" aria-hidden="true"></span><span>${label}</span>`;
+  try { return await action(); } finally { button.disabled = false; button.classList.remove('is-loading'); button.innerHTML = html; }
+}
+
+function setView(view) {
+  if (!viewTitles[view]) return;
+  state.view = view;
+  $$('.nav-item').forEach(button => {
+    const active = button.dataset.view === view; button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
+  });
+  $$('.view-pane').forEach(pane => { pane.hidden = pane.id !== `view-${view}`; });
+  $('#current-page-title').textContent = viewTitles[view];
+  if (view === 'files') loadFiles();
+  if (view === 'alerts') loadAlerts();
+  if (view === 'settings') loadSettings();
+  if (view === 'history') renderHistory();
+}
+
+function updateCounts(dashboard) {
+  $('#stat-files').textContent = dashboard.files ?? 0;
+  $('#stat-safe').textContent = dashboard.safe ?? 0;
+  $('#stat-alerts').textContent = dashboard.alerts ?? 0;
+  $('#stat-folders').textContent = state.folders.length;
+  $('#nav-folder-count').textContent = state.folders.length;
+  const count = dashboard.unreadAlerts ?? dashboard.alerts ?? 0;
+  $('#nav-alert-count').textContent = count;
+  $('#nav-alert-count').hidden = count === 0;
+  $('#notification-count').textContent = count > 99 ? '99+' : count;
+  $('#notification-count').hidden = count === 0;
+  $('#folder-subtitle').textContent = `${state.folders.length} vị trí · ${dashboard.files ?? 0} tập tin đang được theo dõi`;
+}
+
+function makeFolderRow(folder, manager = false) {
+  const row = make('div', 'folder-row');
+  if (folder.isPaused) row.classList.add('is-paused');
+  row.append(make('span', 'folder-icon', '▣'));
+  const details = make('div', 'folder-details');
+  details.append(make('div', 'folder-name', pathName(folder.path)));
+  const path = make('div', 'folder-path', folder.path); path.title = folder.path;
+  details.append(path);
+  const scanned = make('div', 'folder-scanned', `${folder.isPaused ? 'Đang tạm dừng · ' : ''}Quét gần nhất: ${folder.lastScannedAt ? formatDate(folder.lastScannedAt, true) : 'Chưa quét'}`);
+  details.append(scanned); row.append(details);
+  row.append(make('span', 'folder-count', `${folder.fileCount} tập tin`));
+  const actions = make('div', 'folder-actions');
+  const scan = make('button', '', '↻'); scan.type = 'button'; scan.title = 'Quét thư mục'; scan.setAttribute('aria-label', `Quét ${pathName(folder.path)}`); scan.dataset.action = 'scan'; scan.dataset.id = folder.id; scan.disabled = folder.isPaused;
+  actions.append(scan);
+  if (manager) {
+    const pause = make('button', '', folder.isPaused ? '▶' : 'Ⅱ'); pause.type = 'button'; pause.title = folder.isPaused ? 'Tiếp tục giám sát' : 'Tạm dừng giám sát'; pause.setAttribute('aria-label', pause.title); pause.dataset.action = 'pause'; pause.dataset.id = folder.id; pause.dataset.paused = String(!folder.isPaused);
+    const baseline = make('button', '', '⌁'); baseline.type = 'button'; baseline.title = 'Tạo lại mốc đối chiếu'; baseline.setAttribute('aria-label', `Tạo lại mốc cho ${pathName(folder.path)}`); baseline.dataset.action = 'baseline'; baseline.dataset.id = folder.id; baseline.disabled = folder.isPaused;
+    const remove = make('button', '', '×'); remove.type = 'button'; remove.title = 'Ngừng giám sát'; remove.setAttribute('aria-label', `Ngừng giám sát ${pathName(folder.path)}`); remove.dataset.action = 'remove'; remove.dataset.id = folder.id;
+    actions.append(pause, baseline, remove);
+  }
+  row.append(actions);
+  if (folder.scanError) { const error = make('div', 'folder-scan-error', folder.scanError); error.title = folder.scanError; row.append(error); }
+  return row;
+}
+function renderFolders() {
+  const overview = $('#overview-folder-list'); const manager = $('#managed-folder-list');
+  overview.replaceChildren(...state.folders.slice(0, 4).map(folder => makeFolderRow(folder)));
+  manager.replaceChildren(...state.folders.map(folder => makeFolderRow(folder, true)));
+  $('#overview-folder-empty').hidden = state.folders.length > 0;
+  $('#folder-empty-manager').hidden = state.folders.length > 0;
+  manager.hidden = state.folders.length === 0;
+}
+
+function activityItem(event, detailed = false) {
+  const meta = eventMeta[event.kind] || { label: event.kind || 'Hoạt động', icon: '•' };
+  if (detailed) {
+    const row = make('div', 'history-row'); row.dataset.kind = event.kind;
+    const type = make('div', 'history-type'); type.append(make('span', `event-symbol kind-${event.kind}`, meta.icon), make('span', '', meta.label));
+    const file = make('div', 'history-file', pathName(event.path)); file.title = event.path;
+    const folder = make('div', 'history-folder', event.folderPath || '—'); folder.title = event.folderPath || '';
+    row.append(type, file, folder, make('time', 'history-time', formatDate(event.occurredAt, true)));
+    return row;
+  }
+  const row = make('div', 'event-row'); row.append(make('span', `event-symbol kind-${event.kind}`, meta.icon));
+  const body = make('div', 'event-content'); body.append(make('div', 'event-title', `${meta.label} · ${pathName(event.path)}`), make('div', 'event-detail', event.detail || event.folderPath || ''));
+  row.append(body, make('time', 'event-time', formatDate(event.occurredAt))); return row;
+}
+
+function renderHistory() {
+  if (!$('#history-list')) return;
+  const query = $('#history-search').value.trim().toLocaleLowerCase('vi'); const kind = $('#history-filter').value;
+  const rows = state.events.filter(event => {
+    const meta = eventMeta[event.kind] || { label: event.kind || '' };
+    const text = `${event.path} ${event.folderPath || ''} ${event.detail || ''} ${meta.label}`.toLocaleLowerCase('vi');
+    return (kind === 'all' || event.kind === kind) && (!query || text.includes(query));
+  });
+  $('#history-count').textContent = `${rows.length} sự kiện`;
+  $('#history-list').replaceChildren(...rows.map(event => activityItem(event, true)));
+  $('#history-empty').hidden = rows.length > 0;
+}
+
+function statusBadge(status) {
+  const meta = statusMeta[status] || statusMeta.pending;
+  return make('span', `file-status ${meta.className}`, meta.label);
+}
+function renderFiles() {
+  const query = $('#file-search').value.trim().toLocaleLowerCase('vi');
+  const folder = $('#file-folder-filter').value;
+  const status = $('#file-status-filter').value;
+  const rows = state.files.filter(file => (folder === 'all' || file.folderId === Number(folder)) && (status === 'all' || file.status === status) && (!query || `${file.path} ${file.folderPath}`.toLocaleLowerCase('vi').includes(query)));
+  $('#files-count').textContent = `${rows.length} tập tin`;
+  const list = $('#files-list'); list.replaceChildren(...rows.map(file => {
+    const row = make('div', 'file-row');
+    const identity = make('div', 'file-identity'); identity.append(make('strong', '', pathName(file.path)));
+    const root = file.folderPath.replace(/[\\/]+$/, '');
+    const relative = file.path.toLocaleLowerCase().startsWith(root.toLocaleLowerCase()) ? file.path.slice(root.length).replace(/^[\\/]+/, '') : file.path;
+    const path = make('span', 'file-path', relative || pathName(file.path)); path.title = file.path; identity.append(path);
+    const checked = make('span', 'file-checked', file.lastCheckedAt ? formatDate(file.lastCheckedAt, true) : 'Chưa quét');
+    const hashCell = make('div', 'file-hash-cell'); const hashValue = file.hash || file.baselineHash || '';
+    const hash = make('code', 'file-hash', hashValue || '—'); hash.title = hashValue || 'Chưa có mã băm'; hashCell.append(hash);
+    if (hashValue) { const copy = make('button', 'copy-hash', 'Sao chép'); copy.type = 'button'; copy.dataset.copyHash = hashValue; copy.title = 'Sao chép mã SHA-256'; hashCell.append(copy); }
+    const size = make('span', 'file-size', formatSize(file.size));
+    row.append(identity, hashCell, statusBadge(file.status), size, checked.cloneNode(true));
+    return row;
+  }));
+  $('#files-empty').hidden = rows.length > 0;
+  syncFolderFilter();
+}
+function syncFolderFilter() {
+  const select = $('#file-folder-filter'); const selected = select.value;
+  const options = [new Option('Tất cả thư mục', 'all'), ...state.folders.map(folder => new Option(pathName(folder.path), String(folder.id)))];
+  select.replaceChildren(...options);
+  if ([...select.options].some(option => option.value === selected)) select.value = selected;
+}
+
+function renderAlerts() {
+  const query = $('#alert-search').value.trim().toLocaleLowerCase('vi'); const kind = $('#alert-filter').value;
+  const rows = state.alerts.filter(alert => (kind === 'all' || alert.kind === kind) && `${alert.path} ${alert.folderPath}`.toLocaleLowerCase('vi').includes(query));
+  $('#alert-summary').textContent = `${state.alerts.length} cảnh báo đang mở`;
+  const list = $('#alerts-list'); list.replaceChildren(...rows.map(alert => {
+    const meta = eventMeta[alert.kind] || { label: alert.kind, icon: '!' };
+    const row = make('article', 'alert-row');
+    row.append(make('span', `event-symbol kind-${alert.kind}`, meta.icon));
+    const body = make('div', 'alert-body');
+    body.append(make('strong', '', `${meta.label} · ${pathName(alert.path)}`));
+    const path = make('code', 'alert-path', alert.path); path.title = alert.path; body.append(path);
+    const severity = make('span', `alert-severity severity-${alert.severity || 'medium'}`, alert.severity === 'high' ? 'Mức độ cao' : 'Mức độ trung bình'); body.append(severity);
+    body.append(make('span', 'alert-detail', `${alert.detail} · ${formatDate(alert.occurredAt, true)}`));
+    const hashes = make('div', 'alert-hashes');
+    if (alert.oldHash) hashes.append(make('span', '', 'Baseline: '), make('code', '', alert.oldHash));
+    if (alert.currentHash) hashes.append(make('span', '', 'Hiện tại: '), make('code', '', alert.currentHash));
+    if (alert.oldHash || alert.currentHash) body.append(hashes);
+    const actions = make('div', 'alert-actions');
+    const accept = make('button', 'button button-primary alert-action-button', 'Chấp nhận thay đổi'); accept.type = 'button'; accept.dataset.alertId = alert.id; accept.dataset.alertAction = 'accept';
+    const dismiss = make('button', 'button button-secondary alert-action-button', 'Đánh dấu đã xử lý'); dismiss.type = 'button'; dismiss.dataset.alertId = alert.id; dismiss.dataset.alertAction = 'resolve';
+    actions.append(accept, dismiss); row.append(body, actions); return row;
+  }));
+  $('#alerts-empty').hidden = rows.length > 0;
+}
+
+function renderNotifications() {
+  const list = $('#notification-items'); if (!list) return;
+  list.replaceChildren();
+  const latest = state.alerts.slice(0, 5);
+  if (!latest.length) list.append(make('div', 'notification-empty', 'Chưa có cảnh báo đang mở.'));
+  latest.forEach(alert => {
+    const item = make('button', 'notification-item'); item.type = 'button'; item.dataset.alertId = alert.id;
+    item.append(make('span', `notification-mark severity-${alert.severity || 'medium'}`, alert.severity === 'high' ? '!' : '•'));
+    const copy = make('span', 'notification-copy'); copy.append(make('strong', '', pathName(alert.path)), make('small', '', `${eventMeta[alert.kind]?.label || alert.kind} · ${formatDate(alert.occurredAt)}`));
+    item.append(copy); list.append(item);
+  });
+}
+
+async function loadFiles() {
+  try { state.files = await api('/api/files'); syncFolderFilter(); renderFiles(); }
+  catch (error) { showRequestError(error); }
+}
+async function loadAlerts() {
+  try { state.alerts = await api('/api/alerts'); renderAlerts(); renderNotifications(); }
+  catch (error) { showRequestError(error); }
+}
+async function loadSettings() {
+  try {
+    const settings = await api('/api/settings'); state.settings = settings;
+    $('#setting-interval').value = String(settings.scanIntervalMinutes);
+    $('#setting-recursive').checked = settings.includeSubdirectories;
+    $('#setting-startup').checked = settings.scanOnStartup;
+    $('#setting-watcher').checked = settings.realTimeMonitoring;
+    $('#setting-ignored-extensions').value = settings.ignoredExtensions;
+    $('#settings-status').textContent = '';
+  } catch (error) { showRequestError(error); }
+}
+
+async function refresh({ announce = true, notifyError = true } = {}) {
+  try {
+    const [dashboard, folders, events, settings, alerts] = await Promise.all([api('/api/dashboard'), api('/api/folders'), api('/api/events?limit=10000'), api('/api/settings'), api('/api/alerts')]);
+    state.folders = folders; state.events = events; state.settings = settings; state.alerts = alerts;
+    updateCounts(dashboard); renderFolders(); renderHistory();
+    renderNotifications();
+    const newestId = events[0]?.id || 0;
+    if (state.hasInitialData && announce && newestId > state.latestEventId) {
+      const alert = events.find(event => event.id > state.latestEventId && ['added', 'modified', 'deleted', 'renamed'].includes(event.kind));
+      if (alert) showToast(`Phát hiện ${eventMeta[alert.kind].label.toLocaleLowerCase('vi')}: ${pathName(alert.path)}`, 'warning');
+    }
+    state.latestEventId = Math.max(state.latestEventId, newestId); state.hasInitialData = true; state.refreshError = '';
+    if (state.view === 'files') await loadFiles();
+    if (state.view === 'alerts') await loadAlerts();
+  } catch (error) {
+    if (!notifyError) return;
+    const message = error instanceof TypeError ? 'Không thể kết nối FileGuard. Hãy kiểm tra ứng dụng đang chạy.' : error.message;
+    if (message !== state.refreshError) showRequestError(error);
+    state.refreshError = message;
+  }
+}
+
+function openAddFolder() {
+  setView('folders'); $('#folder-add-panel').hidden = false;
+  $('#folder-include-subdirectories').checked = state.settings?.includeSubdirectories ?? true;
+  $('#folder-ignore-temporary').checked = true;
+  $('#folder-add-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  setTimeout(() => $('#folder-path').focus({ preventScroll: true }), 180);
+}
+function confirmAction(message, title, acceptLabel) {
+  const modal = $('#confirm-modal'); $('#confirm-title').textContent = title; $('#confirm-message').textContent = message;
+  const accept = $('#confirm-accept'); accept.textContent = acceptLabel; modal.hidden = false;
+  return new Promise(resolve => {
+    const finish = result => {
+      modal.hidden = true; accept.removeEventListener('click', yes); $('#confirm-cancel').removeEventListener('click', no);
+      modal.removeEventListener('click', outside); document.removeEventListener('keydown', escape); resolve(result);
+    };
+    const yes = () => finish(true); const no = () => finish(false);
+    const outside = event => { if (event.target === modal) finish(false); };
+    const escape = event => { if (event.key === 'Escape') finish(false); };
+    accept.addEventListener('click', yes, { once: true }); $('#confirm-cancel').addEventListener('click', no, { once: true });
+    modal.addEventListener('click', outside); document.addEventListener('keydown', escape); accept.focus();
+  });
+}
+
+async function browseFolder() {
+  const button = $('#browse-folder');
+  try {
+    await withLoading(button, 'Đang mở…', async () => {
+      const result = await api('/api/browse-folder', { method: 'POST' });
+      if (result?.path) $('#folder-path').value = result.path;
+      if (!result?.path && !result?.cancelled) showToast('Chưa chọn thư mục.', 'warning');
+      $('#folder-path').focus();
+    });
+  } catch (error) { showRequestError(error); }
+}
+async function addFolder() {
+  const path = $('#folder-path').value.trim();
+  if (!path) { showToast('Nhập đường dẫn hoặc chọn thư mục cần giám sát.', 'error'); $('#folder-path').focus(); return; }
+  try {
+    await withLoading($('#add-folder'), 'Đang tạo baseline…', async () => {
+      await api('/api/folders', { method: 'POST', body: JSON.stringify({ path, includeSubdirectories: $('#folder-include-subdirectories').checked, ignoreTemporary: $('#folder-ignore-temporary').checked }) });
+      $('#folder-path').value = ''; $('#folder-add-panel').hidden = true; $('#common-folders').hidden = true;
+      await refresh({ announce: false, notifyError: false }); showToast('Đã quét và lưu mốc SHA-256 vào SQLite.');
+    });
+  } catch (error) { showRequestError(error); }
+}
+async function scanAll(button) {
+  const previousId = state.latestEventId;
+  try {
+    await withLoading(button, 'Đang quét…', async () => {
+      const result = await api('/api/scan', { method: 'POST' });
+      await refresh({ announce: false, notifyError: false });
+      if (state.view === 'files') await loadFiles(); if (state.view === 'alerts') await loadAlerts();
+      const changed = state.events.some(event => event.id > previousId && ['added', 'modified', 'deleted', 'renamed'].includes(event.kind));
+      const failed = result.failedFolders > 0;
+      showToast(failed ? `Đã quét ${result.scannedFolders} thư mục; ${result.failedFolders} thư mục gặp lỗi.` : changed ? 'Đã quét xong và phát hiện thay đổi tập tin.' : 'Đã quét xong tất cả thư mục.', failed ? 'error' : changed ? 'warning' : 'success');
+    });
+  } catch (error) { showRequestError(error); }
+}
+async function scanFolder(id, button) {
+  const previousId = state.latestEventId;
+  try {
+    await withLoading(button, 'Đang quét…', async () => {
+      await api(`/api/folders/${id}/scan`, { method: 'POST' });
+      await refresh({ announce: false, notifyError: false });
+      const changed = state.events.some(event => event.id > previousId && event.folderId === Number(id) && ['added', 'modified', 'deleted', 'renamed'].includes(event.kind));
+      showToast(changed ? 'Đã quét xong và phát hiện thay đổi.' : 'Đã quét xong thư mục.', changed ? 'warning' : 'success');
+    });
+  } catch (error) { showRequestError(error); }
+}
+async function toggleFolderMonitoring(id, paused, button) {
+  try {
+    await withLoading(button, paused ? 'Đang dừng…' : 'Đang tiếp tục…', async () => {
+      await api(`/api/folders/${id}/pause`, { method: 'POST', body: JSON.stringify({ paused }) });
+      await refresh({ announce: false, notifyError: false });
+      showToast(paused ? 'Đã tạm dừng giám sát thư mục.' : 'Đã tiếp tục giám sát và đối chiếu thư mục.');
+    });
+  } catch (error) { showRequestError(error); }
+}
+async function handleAlert(id, action, button) {
+  try {
+    await withLoading(button, action === 'accept' ? 'Đang cập nhật…' : 'Đang đóng…', async () => {
+      await api(`/api/alerts/${id}/${action}`, { method: 'POST' });
+      await refresh({ announce: false, notifyError: false }); await loadAlerts();
+      showToast(action === 'accept' ? 'Đã chấp nhận trạng thái hiện tại làm baseline mới.' : 'Đã đóng cảnh báo; baseline SHA-256 được giữ nguyên.');
+    });
+  } catch (error) { showRequestError(error); }
+}
+async function resetBaseline(id, button) {
+  const ok = await confirmAction('Nội dung hiện tại của thư mục sẽ trở thành mốc SHA-256 chuẩn mới.', 'Tạo lại mốc đối chiếu', 'Tạo baseline mới');
+  if (!ok) return;
+  try {
+    await withLoading(button, 'Đang tạo…', async () => {
+      await api(`/api/folders/${id}/baseline`, { method: 'POST' }); await refresh({ announce: false, notifyError: false }); showToast('Đã tạo lại baseline cho thư mục.');
+    });
+  } catch (error) { showRequestError(error); }
+}
+async function removeFolder(id) {
+  const folder = state.folders.find(item => item.id === Number(id));
+  const ok = await confirmAction(`Ngừng giám sát “${pathName(folder?.path || 'thư mục này')}”? Lịch sử và mốc đối chiếu riêng của thư mục sẽ bị xóa.`, 'Ngừng giám sát thư mục', 'Ngừng giám sát');
+  if (!ok) return;
+  try { await api(`/api/folders/${id}`, { method: 'DELETE' }); await refresh({ announce: false, notifyError: false }); showToast('Đã ngừng giám sát thư mục.'); }
+  catch (error) { showRequestError(error); }
+}
+async function saveSettings() {
+  const request = { scanIntervalMinutes: Number($('#setting-interval').value), includeSubdirectories: $('#setting-recursive').checked, scanOnStartup: $('#setting-startup').checked, realTimeMonitoring: $('#setting-watcher').checked, ignoredExtensions: $('#setting-ignored-extensions').value };
+  try {
+    await withLoading($('#save-settings'), 'Đang lưu…', async () => {
+      state.settings = await api('/api/settings', { method: 'PUT', body: JSON.stringify(request) });
+      $('#settings-status').textContent = 'Đã lưu'; showToast('Cài đặt đã được lưu và áp dụng.'); await refresh({ announce: false, notifyError: false });
+      setTimeout(() => { if ($('#settings-status')) $('#settings-status').textContent = ''; }, 3000);
+    });
+  } catch (error) { showRequestError(error); }
+}
+async function baselineAll() {
+  if (!state.folders.length) { showToast('Chưa có thư mục để tạo baseline.', 'warning'); return; }
+  const ok = await confirmAction(`Tạo lại mốc SHA-256 cho toàn bộ ${state.folders.length} thư mục? Thay đổi hiện tại sẽ được chấp nhận.`, 'Tạo lại baseline toàn bộ', 'Tạo lại tất cả');
+  if (!ok) return;
+  try {
+    await withLoading($('#baseline-all'), 'Đang cập nhật…', async () => {
+      for (const folder of state.folders) await api(`/api/folders/${folder.id}/baseline`, { method: 'POST' });
+      await refresh({ announce: false, notifyError: false }); if (state.view === 'alerts') await loadAlerts(); showToast('Đã tạo lại baseline cho tất cả thư mục.');
+    });
+  } catch (error) { showRequestError(error); }
+}
+
+async function exportDownload(url, fallbackName) {
+  const response = await fetch(url, { method: url.includes('/backup') ? 'POST' : 'GET' });
+  if (!response.ok) {
+    let message = `Tải dữ liệu thất bại (${response.status}).`;
+    try { const body = await response.json(); message = body.error || body.detail || message; } catch { /* Binary error body. */ }
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('content-disposition') || '';
+  const filename = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+  const name = filename ? decodeURIComponent(filename[1] || filename[2]) : fallbackName;
+  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name;
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+}
+async function exportHistory(button) {
+  try { await withLoading(button, 'Đang xuất…', async () => { await exportDownload('/api/events/export.csv', 'fileguard-history.csv'); showToast('Đã tải lịch sử hoạt động dạng CSV.'); }); }
+  catch (error) { showRequestError(error); }
+}
+async function clearHistory() {
+  if (!state.events.length) { showToast('Lịch sử hoạt động hiện đang trống.', 'warning'); return; }
+  const accepted = await confirmAction('Nhật ký lịch sử sẽ bị xóa khỏi database SQLite. Các mốc SHA-256 và cảnh báo đang mở vẫn được giữ.', 'Xóa lịch sử hoạt động', 'Xóa lịch sử');
+  if (!accepted) return;
+  try {
+    await api('/api/events', { method: 'DELETE' });
+    state.latestEventId = 0;
+    await refresh({ announce: false, notifyError: false });
+    showToast('Đã xóa lịch sử hoạt động.');
+  } catch (error) { showRequestError(error); }
+}
+async function backupDatabase(button) {
+  try { await withLoading(button, 'Đang sao lưu…', async () => { await exportDownload('/api/database/backup', 'fileguard-backup.db'); showToast('Đã tạo và tải bản sao lưu SQLite.'); }); }
+  catch (error) { showRequestError(error); }
+}
+
+async function runQuickSearch(query) {
+  const results = $('#quick-search-results');
+  if (!query.trim()) { results.hidden = true; results.replaceChildren(); return; }
+  try {
+    const data = await api(`/api/search?q=${encodeURIComponent(query.trim())}`); results.replaceChildren();
+    const entries = [
+      ...data.folders.map(folder => ({ type: 'folder', label: pathName(folder.path), path: folder.path, id: folder.id })),
+      ...data.files.map(file => ({ type: 'file', label: pathName(file.path), path: file.path, id: file.folderId }))
+    ];
+    if (!entries.length) results.append(make('div', 'quick-search-empty', 'Không tìm thấy tập tin hoặc thư mục.'));
+    entries.slice(0, 10).forEach(entry => {
+      const button = make('button', 'quick-result'); button.type = 'button';
+      button.append(make('span', 'quick-result-icon', entry.type === 'folder' ? '▣' : '▤'));
+      const body = make('span', 'quick-result-copy'); body.append(make('strong', '', entry.label), make('small', '', entry.path));
+      button.append(body, make('span', 'quick-result-kind', entry.type === 'folder' ? 'Thư mục' : 'Tập tin'));
+      button.addEventListener('click', async () => {
+        results.hidden = true;
+        if (entry.type === 'folder') { setView('folders'); return; }
+        setView('files'); await loadFiles(); $('#file-search').value = entry.label; $('#file-folder-filter').value = String(entry.id); renderFiles();
+      });
+      results.append(button);
+    });
+    results.hidden = false;
+  } catch (error) { results.hidden = true; showRequestError(error); }
+}
+
+function bindEvents() {
+  $('.brand').addEventListener('click', event => { event.preventDefault(); setView('overview'); });
+  $$('.nav-item').forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
+  $$('[data-open-view]').forEach(button => button.addEventListener('click', () => setView(button.dataset.openView)));
+  $('#show-add-folder').addEventListener('click', openAddFolder); $('#overview-add-folder').addEventListener('click', openAddFolder);
+  $$('[data-trigger-add]').forEach(button => button.addEventListener('click', openAddFolder));
+  $('#cancel-add-folder').addEventListener('click', () => { $('#folder-add-panel').hidden = true; $('#common-folders').hidden = true; });
+  $('#browse-folder').addEventListener('click', browseFolder); $('#add-folder').addEventListener('click', addFolder);
+  $('#folder-path').addEventListener('keydown', event => { if (event.key === 'Enter') addFolder(); });
+  $('#scan-all').addEventListener('click', () => scanAll($('#scan-all'))); $('#scan-all-secondary').addEventListener('click', () => scanAll($('#scan-all-secondary')));
+  $('#managed-folder-list').addEventListener('click', event => {
+    const button = event.target.closest('button[data-action]'); if (!button) return;
+    const { action, id } = button.dataset;
+    if (action === 'scan') scanFolder(id, button); if (action === 'pause') toggleFolderMonitoring(id, button.dataset.paused === 'true', button); if (action === 'baseline') resetBaseline(id, button); if (action === 'remove') removeFolder(id);
+  });
+  $('#overview-folder-list').addEventListener('click', event => { const button = event.target.closest('button[data-action="scan"]'); if (button) scanFolder(button.dataset.id, button); });
+  $('#refresh-files').addEventListener('click', loadFiles);
+  $('#file-search').addEventListener('input', renderFiles); $('#file-status-filter').addEventListener('change', renderFiles); $('#file-folder-filter').addEventListener('change', renderFiles);
+  $('#alerts-list').addEventListener('click', event => { const button = event.target.closest('button[data-alert-id]'); if (button) handleAlert(button.dataset.alertId, button.dataset.alertAction, button); });
+  $('#files-list').addEventListener('click', async event => {
+    const button = event.target.closest('button[data-copy-hash]'); if (!button) return;
+    try { await navigator.clipboard.writeText(button.dataset.copyHash); showToast('Đã sao chép mã SHA-256.'); }
+    catch { showToast('Không thể truy cập clipboard của trình duyệt.', 'error'); }
+  });
+  $('#alert-search').addEventListener('input', renderAlerts); $('#alert-filter').addEventListener('change', renderAlerts);
+  $('#history-search').addEventListener('input', renderHistory); $('#history-filter').addEventListener('change', renderHistory);
+  $('#clear-history').addEventListener('click', clearHistory);
+  $('#export-history').addEventListener('click', () => exportHistory($('#export-history')));
+  $('#save-settings').addEventListener('click', saveSettings); $('#backup-database').addEventListener('click', () => backupDatabase($('#backup-database'))); $('#baseline-all').addEventListener('click', baselineAll);
+  $('#notification-button').addEventListener('click', () => { const dropdown = $('#notification-dropdown'); dropdown.hidden = !dropdown.hidden; if (!dropdown.hidden) renderNotifications(); });
+  $('#notification-view-all').addEventListener('click', () => { $('#notification-dropdown').hidden = true; setView('alerts'); });
+  $('#notification-items').addEventListener('click', event => { if (event.target.closest('[data-alert-id]')) { $('#notification-dropdown').hidden = true; setView('alerts'); } });
+  const search = $('#quick-search');
+  search.addEventListener('input', () => { clearTimeout(quickSearchTimer); quickSearchTimer = setTimeout(() => runQuickSearch(search.value), 250); });
+  search.addEventListener('focus', () => { if (search.value.trim()) runQuickSearch(search.value); });
+  search.addEventListener('keydown', event => { if (event.key === 'Escape') { $('#quick-search-results').hidden = true; search.blur(); } if (event.key === 'Enter') $('.quick-result')?.click(); });
+  $('#quick-search-results').addEventListener('click', event => { if (event.target.closest('.quick-result')) $('#quick-search-results').hidden = true; });
+  document.addEventListener('click', event => { if (!event.target.closest('.quick-search-wrap')) $('#quick-search-results').hidden = true; if (!event.target.closest('#notification-button') && !event.target.closest('#notification-dropdown')) $('#notification-dropdown').hidden = true; });
+  document.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); search.focus(); } });
+}
+
+function initializeDate() {
+  $('#today').textContent = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()).toLocaleUpperCase('vi-VN');
+  const fileHead = $('#view-files .files-table-head');
+  fileHead.replaceChildren(...['TẬP TIN / ĐƯỜNG DẪN TƯƠNG ĐỐI', 'SHA-256', 'TRẠNG THÁI', 'DUNG LƯỢNG', 'KIỂM TRA GẦN NHẤT'].map(label => make('span', '', label)));
+  const historyFilter = $('#history-filter');
+  $('#alert-filter').add(new Option('Đổi tên', 'renamed'));
+  for (const [value, label] of [['manual_scan', 'Quét thủ công'], ['automatic_scan', 'Quét tự động'], ['startup_scan', 'Quét khi khởi động'], ['realtime_scan', 'Quét theo sự kiện'], ['settings_scan', 'Quét sau khi đổi ngoại lệ'], ['folder_added', 'Thêm thư mục'], ['folder_removed', 'Gỡ thư mục'], ['folder_paused', 'Tạm dừng thư mục'], ['folder_resumed', 'Tiếp tục thư mục'], ['acknowledged', 'Chấp nhận thay đổi'], ['alert_dismissed', 'Đóng cảnh báo'], ['settings_saved', 'Lưu cài đặt'], ['database_backup', 'Sao lưu database'], ['scan_error', 'Lỗi quét']]) historyFilter.add(new Option(label, value));
+}
+initializeDate();
+bindEvents();
+refresh({ announce: false });
+setInterval(() => refresh({ announce: true }), 5000);

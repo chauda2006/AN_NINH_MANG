@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2D5C2B">
+  <title>FileGuard — Integrity Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap&subset=vietnamese" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=3">
+</head>
+<body>
+  <aside class="sidebar" aria-label="Điều hướng chính">
+    <a class="brand" href="#overview" aria-label="FileGuard, tổng quan">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="crest-3d" viewBox="0 0 52 52" role="img" aria-label="FileGuard architectural tree shield emblem">
+          <defs>
+            <clipPath id="fileguard-shield-clip"><path d="M26 3 46 10v14c0 12-8.3 21.4-20 26C14.3 45.4 6 36 6 24V10L26 3Z"/></clipPath>
+          </defs>
+          <path class="crest-shadow" d="M26 3 46 10v14c0 12-8.3 21.4-20 26C14.3 45.4 6 36 6 24V10L26 3Z"/>
+          <g clip-path="url(#fileguard-shield-clip)">
+            <path class="crest-left" d="M26 3 6 10v14c0 12 8.3 21.4 20 26Z"/>
+            <path class="crest-right" d="M26 3 46 10v14c0 12-8.3 21.4-20 26Z"/>
+            <path class="crest-seam" d="M26 5v42"/>
+            <path class="tree-tier tree-tier-low" d="m26 20 12 15H14l12-15Z"/>
+            <path class="tree-tier-shadow tree-tier-low-shadow" d="M26 20v15H14l12-15Z"/>
+            <path class="tree-tier tree-tier-mid" d="m26 14 9 13H17l9-13Z"/>
+            <path class="tree-tier-shadow tree-tier-mid-shadow" d="M26 14v13H17l9-13Z"/>
+            <path class="tree-tier tree-tier-high" d="m26 9 6 11H20l6-11Z"/>
+            <path class="tree-tier-shadow tree-tier-high-shadow" d="M26 9v11h-6l6-11Z"/>
+            <path class="tree-trunk" d="M24 28h4v13h-4zM26 34l-5-4h-3l8 7 8-7h-3z"/>
+            <path class="tree-seed-left" d="m26 19 4 4-4 4-4-4 4-4Z"/>
+            <path class="tree-seed-right" d="m26 19 4 4-4 4v-8Z"/>
+          </g>
+          <path class="crest-outline" d="M26 3 46 10v14c0 12-8.3 21.4-20 26C14.3 45.4 6 36 6 24V10L26 3Z"/>
+          <path class="crest-bevel" d="M26 5v42"/>
+        </svg>
+      </span>
+      <span class="brand-copy"><strong><span>File</span><em>Guard</em></strong><small>INTEGRITY ENGINE</small></span>
+    </a>
+
+    <div class="nav-caption">WORKSPACE</div>
+    <nav class="main-nav">
+      <button class="nav-item active" data-view="overview" aria-current="page"><span class="nav-icon"><svg class="nav-glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/></svg></span><span>Tổng quan</span></button>
+      <button class="nav-item" data-view="folders"><span class="nav-icon"><svg class="nav-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h7l2 2h8v10h-17z"/><path d="M3.5 7.5v-2h7l2 2"/></svg></span><span>Thư mục giám sát</span><span class="nav-count" id="nav-folder-count">0</span></button>
+      <button class="nav-item" data-view="files"><span class="nav-icon"><svg class="nav-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h8l4 4v11H6z"/><path d="M14 4.5v4h4M9 13h6M9 16.5h6"/></svg></span><span>Tập tin</span></button>
+      <button class="nav-item" data-view="alerts"><span class="nav-icon"><svg class="nav-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 19H3z"/><path d="M12 9v4.5M12 16.5v.1"/></svg></span><span>Cảnh báo</span><span class="nav-count nav-count-alert" id="nav-alert-count">0</span></button>
+      <button class="nav-item" data-view="history"><span class="nav-icon"><svg class="nav-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></span><span>Lịch sử hoạt động</span></button>
+      <button class="nav-item" data-view="settings"><span class="nav-icon"><svg class="nav-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></span><span>Cài đặt</span></button>
+    </nav>
+
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-health">
+      <div class="health-icon">✓</div>
+      <div><strong>Integrity Engine</strong><span><i></i> Đang hoạt động</span></div>
+    </div>
+    <div class="sidebar-footer"><span>FILEGUARD DESKTOP</span><b>NHÓM 6 · ĐỀ TÀI 16</b></div>
+  </aside>
+
+  <main class="app-main">
+    <header class="topbar">
+      <div class="breadcrumbs"><span>Workspace</span><span class="crumb-divider">/</span><strong id="current-page-title">Tổng quan</strong></div>
+      <div class="topbar-actions"><div class="quick-search-wrap"><label class="quick-search"><span>⌕</span><input id="quick-search" placeholder="Tìm kiếm nhanh..." autocomplete="off"><kbd>Ctrl K</kbd></label><div id="quick-search-results" class="quick-search-results" hidden></div></div><button class="notification-button" id="notification-button" aria-label="Mở cảnh báo"><span>♧</span><i id="notification-count" hidden>0</i></button><span class="system-status"><i></i> BẢO VỆ ĐANG BẬT</span><span class="user-avatar" aria-label="FileGuard">FG</span></div>
+    </header>
+    <div class="notification-dropdown" id="notification-dropdown" hidden><div class="notification-dropdown-head"><strong>C&#7843;nh b&#225;o m&#7899;i nh&#7845;t</strong><button type="button" id="notification-view-all">Xem t&#7845;t c&#7843;</button></div><div id="notification-items" class="notification-items"></div></div>
+
+    <div class="page-shell">
+      <section class="view-pane active" id="view-overview" aria-labelledby="overview-title">
+        <div class="page-heading">
+          <div><div class="eyebrow" id="today"></div><h1 id="overview-title">Trung tâm bảo vệ</h1><p class="page-description">Tình trạng toàn vẹn dữ liệu trên thiết bị của bạn.</p></div>
+          <div class="heading-actions"><button class="button button-secondary" id="overview-add-folder">＋ Thêm thư mục</button><button class="button button-primary" id="scan-all"><span class="button-icon">↻</span><span>Quét toàn bộ</span></button></div>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card"><div class="stat-label">TỔNG TẬP TIN <span class="stat-symbol">▤</span></div><div class="stat-value" id="stat-files">0</div><div class="stat-foot">Trong tất cả thư mục được theo dõi</div></article>
+          <article class="stat-card stat-card-safe"><div class="stat-label">TẬP TIN AN TOÀN <span class="stat-symbol">✓</span></div><div class="stat-value" id="stat-safe">0</div><div class="stat-foot"><span class="status-dot"></span> Khớp với dữ liệu đối chiếu</div></article>
+          <article class="stat-card stat-card-alert"><div class="stat-label">CẢNH BÁO GHI NHẬN <span class="stat-symbol">!</span></div><div class="stat-value" id="stat-alerts">0</div><div class="stat-foot">Sự kiện thay đổi trong nhật ký</div></article>
+          <article class="stat-card"><div class="stat-label">THƯ MỤC GIÁM SÁT <span class="stat-symbol">▣</span></div><div class="stat-value" id="stat-folders">0</div><div class="stat-foot">Đang bảo vệ trên thiết bị này</div></article>
+        </div>
+
+        <div class="bento-grid">
+          <section class="surface overview-folders" aria-labelledby="overview-folders-title">
+            <div class="surface-heading"><div><h2 id="overview-folders-title">Thư mục giám sát</h2><p>Các vị trí đang được bảo vệ</p></div><button class="button button-secondary button-small" data-open-view="folders">Quản lý thư mục <span>→</span></button></div>
+            <div id="overview-folder-list" class="folder-list"></div>
+            <div id="overview-folder-empty" class="empty-state"><span class="empty-icon">▣</span><strong>Chưa có thư mục được giám sát</strong><p>Thêm một thư mục để tạo mã băm SHA-256 ban đầu.</p><button class="button button-primary button-small" data-trigger-add>Thêm thư mục</button></div>
+          </section>
+          <section class="surface overview-activity" aria-labelledby="overview-activity-title">
+            <div class="surface-heading"><div><h2 id="overview-activity-title">Hoạt động gần đây</h2><p>Các thay đổi mới nhất được phát hiện</p></div><button class="button button-quiet button-small" data-open-view="history">Xem lịch sử <span>→</span></button></div>
+            <div id="overview-event-list" class="event-list"></div>
+            <div id="overview-event-empty" class="empty-state empty-state-compact"><span class="empty-icon empty-icon-safe">✓</span><strong>Chưa có thay đổi mới</strong><p>Sự kiện mới sẽ xuất hiện tại đây.</p></div>
+          </section>
+        </div>
+
+        <aside class="integrity-callout"><span class="callout-icon">⌁</span><div><strong>Được bảo vệ bằng SHA-256</strong><p>FileGuard so sánh dấu vân tay tập tin để <b>phát hiện</b> thay đổi. Mã băm không mã hóa tập tin hoặc ngăn chặn việc chỉnh sửa.</p></div><span class="mono-badge">SHA-256</span></aside>
+      </section>
+
+      <section class="view-pane" id="view-folders" aria-labelledby="folders-title" hidden>
+        <div class="page-heading">
+          <div><div class="eyebrow">BẢO VỆ DỮ LIỆU</div><h1 id="folders-title">Thư mục giám sát</h1><p class="page-description">Quản lý các vị trí FileGuard đang theo dõi trên thiết bị.</p></div>
+          <button class="button button-primary" id="show-add-folder"><span class="button-icon">＋</span><span>Thêm thư mục</span></button>
+        </div>
+        <section class="surface folder-manager">
+          <div class="surface-heading"><div><h2>Vị trí được bảo vệ</h2><p id="folder-subtitle">Đang tải danh sách…</p></div><button class="button button-secondary button-small" id="scan-all-secondary"><span class="button-icon">↻</span> Quét tất cả</button></div>
+          <div class="folder-add-panel" id="folder-add-panel" hidden>
+            <div class="add-panel-title"><div><strong>Thêm thư mục vào danh sách bảo vệ</strong><span>FileGuard sẽ quét tập tin và tạo mã băm SHA-256 ban đầu.</span></div><button class="icon-button" id="cancel-add-folder" aria-label="Đóng">×</button></div>
+            <div class="path-tool-row"><label class="path-input-wrap"><span class="sr-only">Đường dẫn thư mục</span><span class="path-prefix">⌁</span><input id="folder-path" autocomplete="off" placeholder="Nhập đường dẫn, ví dụ C:\Users\Ten\Documents"></label><button class="button button-secondary browse-button" id="browse-folder" type="button">Chọn thư mục...</button><button class="button button-primary add-folder-button" id="add-folder" type="button">Bắt đầu giám sát</button></div>
+            <div class="folder-options"><label><input type="checkbox" id="folder-include-subdirectories" checked> Theo d&#245;i th&#432; m&#7909;c con</label><label><input type="checkbox" id="folder-ignore-temporary" checked> B&#7887; qua t&#7853;p tin t&#7841;m</label></div><div class="common-folders" id="common-folders" hidden></div>
+            <div class="form-hint">Chọn nhanh Desktop, Documents, Downloads hoặc Pictures. Tập tin được xử lý cục bộ, không tải lên mạng.</div>
+          </div>
+          <div id="folder-empty-manager" class="empty-state manager-empty" hidden><span class="empty-icon">▣</span><strong>Chưa có thư mục được giám sát</strong><p>Thêm thư mục đầu tiên để bắt đầu kiểm tra tính toàn vẹn.</p><button class="button button-primary button-small" data-trigger-add>Thêm thư mục</button></div>
+          <div id="managed-folder-list" class="managed-folder-list"></div>
+        </section>
+        <div class="page-note"><span>ⓘ</span> Tạo lại mốc đối chiếu sẽ tin cậy nội dung hiện tại trong thư mục.</div>
+      </section>
+
+      <section class="view-pane" id="view-files" aria-labelledby="files-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow">KIỂM KÊ TÍNH TOÀN VẸN</div><h1 id="files-title">Tập tin</h1><p class="page-description">Đối chiếu nội dung hiện tại với mốc SHA-256 đã lưu.</p></div><button class="button button-secondary" id="refresh-files"><span class="button-icon">↻</span> Làm mới</button></div>
+        <section class="surface files-surface"><div class="history-toolbar"><div><strong>Danh sách tập tin</strong><span id="files-count">0 tập tin</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="file-search" placeholder="Tìm tên hoặc đường dẫn"></label><select id="file-folder-filter" aria-label="Lọc theo thư mục"><option value="all">Tất cả thư mục</option></select><select id="file-status-filter" aria-label="Lọc trạng thái"><option value="all">Mọi trạng thái</option><option value="intact">Nguyên vẹn</option><option value="modified">Đã chỉnh sửa</option><option value="deleted">Bị xóa</option><option value="added">Mới thêm</option></select></div></div><div class="files-table-head"><span>TẬP TIN / ĐƯỜNG DẪN</span><span>SHA-256 HIỆN TẠI</span><span>TRẠNG THÁI</span><span>DUNG LƯỢNG</span></div><div id="files-list" class="files-list"></div><div class="empty-state" id="files-empty" hidden><span class="empty-icon">▤</span><strong>Chưa có tập tin phù hợp</strong><p>Thêm thư mục hoặc thay đổi bộ lọc để xem tập tin.</p><button class="button button-primary button-small" data-open-view="folders">Quản lý thư mục</button></div></section>
+      </section>
+
+      <section class="view-pane" id="view-alerts" aria-labelledby="alerts-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow">CẦN BẠN XEM XÉT</div><h1 id="alerts-title">Cảnh báo</h1><p class="page-description">Thay đổi mới so với mốc chuẩn. Xác nhận để chấp nhận trạng thái hiện tại.</p></div><span class="alert-summary" id="alert-summary">0 cảnh báo đang mở</span></div>
+        <section class="surface alerts-surface"><div class="history-toolbar"><div><strong>Cảnh báo đang mở</strong><span>Các thay đổi này chưa được xác nhận</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="alert-search" placeholder="Tìm tên tập tin"></label><select id="alert-filter" aria-label="Lọc loại cảnh báo"><option value="all">Tất cả loại</option><option value="modified">Đã chỉnh sửa</option><option value="deleted">Đã xóa</option><option value="added">Mới thêm</option></select></div></div><div id="alerts-list" class="alerts-list"></div><div class="empty-state" id="alerts-empty" hidden><span class="empty-icon empty-icon-safe">✓</span><strong>Không có cảnh báo cần xử lý</strong><p>FileGuard sẽ thông báo khi phát hiện thay đổi mới.</p></div></section>
+      </section>
+
+      <section class="view-pane" id="view-history" aria-labelledby="history-title" hidden>
+        <div class="page-heading">
+          <div><div class="eyebrow">NHẬT KÝ HỆ THỐNG</div><h1 id="history-title">Lịch sử hoạt động</h1><p class="page-description">Tra cứu các thay đổi được phát hiện trong thư mục giám sát.</p></div>
+          <div class="heading-actions"><button class="button button-secondary" id="export-history">↓ Xuất CSV</button><button class="button button-secondary" id="clear-history">Xóa lịch sử</button></div>
+        </div>
+        <section class="surface history-surface">
+          <div class="history-toolbar"><div><strong>Nhật ký sự kiện</strong><span id="history-count">0 sự kiện</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="history-search" placeholder="Tìm theo tên hoặc đường dẫn"></label><select id="history-filter" aria-label="Lọc loại sự kiện"><option value="all">Tất cả sự kiện</option><option value="added">Tập tin mới</option><option value="modified">Tập tin chỉnh sửa</option><option value="deleted">Tập tin bị xóa</option><option value="renamed">Tập tin đổi tên</option><option value="baseline">Mốc đối chiếu</option></select></div></div>
+          <div class="history-table-head"><span>LOẠI SỰ KIỆN</span><span>TẬP TIN</span><span>THƯ MỤC GIÁM SÁT</span><span>THỜI GIAN</span></div>
+          <div id="history-list" class="history-list"></div>
+          <div id="history-empty" class="empty-state history-empty" hidden><span class="empty-icon empty-icon-safe">✓</span><strong>Không tìm thấy sự kiện</strong><p>Lịch sử sẽ được cập nhật khi FileGuard phát hiện thay đổi.</p></div>
+        </section>
+        <div class="page-note"><span>⌁</span> Nhật ký được lưu cục bộ trong cơ sở dữ liệu SQLite của FileGuard.</div>
+      </section>
+
+      <section class="view-pane" id="view-settings" aria-labelledby="settings-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow">TÙY CHỈNH BẢO VỆ</div><h1 id="settings-title">Cài đặt</h1><p class="page-description">Thiết lập cách FileGuard theo dõi và lưu dữ liệu trên thiết bị.</p></div></div>
+        <div class="settings-layout"><section class="surface settings-surface"><div class="surface-heading"><div><h2>Quét và giám sát</h2><p>Áp dụng cho tất cả thư mục đang theo dõi</p></div></div><div class="setting-row"><div><strong>Chu kỳ quét tự động</strong><span>Quét lại thư mục nền theo lịch đã chọn.</span></div><select id="setting-interval"><option value="0">Tắt quét định kỳ</option><option value="1">Mỗi 1 phút</option><option value="5">Mỗi 5 phút</option><option value="15">Mỗi 15 phút</option><option value="30">Mỗi 30 phút</option><option value="60">Mỗi 60 phút</option></select></div><div class="setting-row"><div><strong>Theo dõi thư mục con</strong><span>Quét và theo dõi các thư mục con bên trong.</span></div><label class="switch"><input type="checkbox" id="setting-recursive"><span></span></label></div><div class="setting-row"><div><strong>Tự động quét khi mở ứng dụng</strong><span>Đối chiếu tập tin ngay khi FileGuard khởi động.</span></div><label class="switch"><input type="checkbox" id="setting-startup"><span></span></label></div><div class="setting-row"><div><strong>Theo d&#245;i th&#7901;i gian th&#7921;c</strong><span>D&#249;ng FileSystemWatcher sau s&#7921; ki&#7879;n t&#7853;p tin.</span></div><label class="switch"><input type="checkbox" id="setting-watcher"><span></span></label></div><div class="setting-row setting-extensions"><div><strong>&#272;u&#244;i t&#7853;p tin ngo&#7841;i l&#7879;</strong><span>Ph&#226;n t&#225;ch b&#7857;ng d&#7845;u ph&#7849;y, v&#237; d&#7909; .tmp, .log, .bak.</span></div><input id="setting-ignored-extensions" type="text" placeholder=".tmp, .log"></div><div class="settings-actions"><span id="settings-status"></span><button class="button button-primary" id="save-settings">Lưu cài đặt</button></div></section>
+          <section class="surface settings-surface data-tools"><div class="surface-heading"><div><h2>Dữ liệu cục bộ</h2><p>Database SQLite lưu trên máy tính này</p></div></div><div class="setting-row"><div><strong>Sao lưu database</strong><span>Tạo và tải bản sao lưu SQLite về máy.</span></div><button class="button button-secondary" id="backup-database">Tạo bản sao lưu</button></div><div class="setting-row"><div><strong>Tạo lại trạng thái chuẩn</strong><span>Cập nhật mốc SHA-256 cho tất cả thư mục.</span></div><button class="button button-secondary" id="baseline-all">Tạo lại baseline</button></div><div class="database-location"><span>VỊ TRÍ DATABASE</span><code>data/fileguard.db</code></div></section></div>
+      </section>
+
+      <footer class="app-footer"><span>FILEGUARD</span><i>·</i> INTEGRITY ENGINE <i>·</i> NHÓM 6</footer>
+    </div>
+  </main>
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <div class="modal-backdrop" id="confirm-modal" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><span class="dialog-icon">!</span><h2 id="confirm-title">Xác nhận thao tác</h2><p id="confirm-message"></p><div class="dialog-actions"><button class="button button-secondary" id="confirm-cancel">Hủy</button><button class="button button-danger" id="confirm-accept">Xác nhận</button></div></section></div>
+  <script src="/app.js"></script>
+</body>
+</html>
