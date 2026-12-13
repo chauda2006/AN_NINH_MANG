@@ -9,6 +9,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap&subset=vietnamese" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css?v=3">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,800&display=swap">
+  <link rel="stylesheet" href="/theme.css?v=5">
+  <script src="/theme.js?v=4"></script>
 </head>
 <body>
   <aside class="sidebar" aria-label="Điều hướng chính">
@@ -61,7 +64,7 @@
   <main class="app-main">
     <header class="topbar">
       <div class="breadcrumbs"><span>Workspace</span><span class="crumb-divider">/</span><strong id="current-page-title">Tổng quan</strong></div>
-      <div class="topbar-actions"><div class="quick-search-wrap"><label class="quick-search"><span>⌕</span><input id="quick-search" placeholder="Tìm kiếm nhanh..." autocomplete="off"><kbd>Ctrl K</kbd></label><div id="quick-search-results" class="quick-search-results" hidden></div></div><button class="notification-button" id="notification-button" aria-label="Mở cảnh báo"><span>♧</span><i id="notification-count" hidden>0</i></button><span class="system-status"><i></i> BẢO VỆ ĐANG BẬT</span><span class="user-avatar" aria-label="FileGuard">FG</span></div>
+      <div class="topbar-actions"><div class="quick-search-wrap"><label class="quick-search"><span>⌕</span><input id="quick-search" placeholder="Tìm kiếm nhanh..." autocomplete="off"><kbd>Ctrl K</kbd></label><div id="quick-search-results" class="quick-search-results" hidden></div></div><button class="notification-button" id="notification-button" aria-label="Mở cảnh báo"><span>Thông báo</span><i id="notification-count" hidden>0</i></button><span class="system-status"><i></i> BẢO VỆ ĐANG BẬT</span><span class="user-avatar" aria-label="FileGuard">FG</span></div>
     </header>
     <div class="notification-dropdown" id="notification-dropdown" hidden><div class="notification-dropdown-head"><strong>C&#7843;nh b&#225;o m&#7899;i nh&#7845;t</strong><button type="button" id="notification-view-all">Xem t&#7845;t c&#7843;</button></div><div id="notification-items" class="notification-items"></div></div>
 
@@ -69,7 +72,7 @@
       <section class="view-pane active" id="view-overview" aria-labelledby="overview-title">
         <div class="page-heading">
           <div><div class="eyebrow" id="today"></div><h1 id="overview-title">Trung tâm bảo vệ</h1><p class="page-description">Tình trạng toàn vẹn dữ liệu trên thiết bị của bạn.</p></div>
-          <div class="heading-actions"><button class="button button-secondary" id="overview-add-folder">＋ Thêm thư mục</button><button class="button button-primary" id="scan-all"><span class="button-icon">↻</span><span>Quét toàn bộ</span></button></div>
+          <div class="heading-actions"><button class="button button-secondary" id="overview-add-folder">Giám sát thư mục có sẵn</button><button class="button button-primary" id="scan-all"><span class="button-icon">↻</span><span>Quét toàn bộ</span></button></div>
         </div>
 
         <div class="stats-grid">
@@ -149,6 +152,7 @@
   </main>
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   <div class="modal-backdrop" id="confirm-modal" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><span class="dialog-icon">!</span><h2 id="confirm-title">Xác nhận thao tác</h2><p id="confirm-message"></p><div class="dialog-actions"><button class="button button-secondary" id="confirm-cancel">Hủy</button><button class="button button-danger" id="confirm-accept">Xác nhận</button></div></section></div>
-  <script src="/app.js"></script>
+  <script src="/app.js?v=6"></script>
+<script src="extra.js?v=12" defer></script>
 </body>
 </html>

@@ -163,20 +163,44 @@ public sealed class FolderMonitor : BackgroundService
             if (folder is not null) ignoreTemporary = folder.IgnoreTemporary;
             var ignoredExtensions = new HashSet<string>(_ignoredExtensions, StringComparer.OrdinalIgnoreCase);
             if (ignoreTemporary) ignoredExtensions.UnionWith(new[] { ".tmp", ".temp", ".bak", ".swp", ".part" });
+            ignoredExtensions.UnionWith(new[] { ".suo", ".wsuo" }); // file trạng thái của Visual Studio
             var files = new List<FileRow>();
+            var unreadable = 0;
+            var known = await _store.FilesAsync(id);
             var search = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
             foreach (var path in Directory.EnumerateFiles(root, "*", search))
             {
-                if (IsFileGuardDatabase(path) || ignoredExtensions.Contains(Path.GetExtension(path))) continue;
+                if (Path.GetFileName(path).StartsWith("~$") || IsFileGuardDatabase(path) || ignoredExtensions.Contains(Path.GetExtension(path))) continue;
+                try
+                {
                 var info = new FileInfo(path);
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1024 * 64, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+                string hash;
+                if (Path.GetExtension(path).Equals(".docx", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var copy = new MemoryStream();
+                    await stream.CopyToAsync(copy);
+                    var bytes = copy.ToArray();
+                    hash = Convert.ToHexString(SHA256.HashData(bytes));
+                    WordDiff.Save(_store.DataPath, hash, bytes);
+                }
+                else hash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
                 info.Refresh();
                 files.Add(new(path, hash, info.Length, info.LastWriteTimeUtc.ToString("O")));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    // File bị khóa: giữ trạng thái đã biết, không coi là đã xóa, vẫn quét các file khác.
+                    unreadable++;
+                    var last = known.FirstOrDefault(f => f.Path == path && f.Status != "deleted");
+                    if (last is not null) files.Add(new(path, last.Hash, last.Size, last.ModifiedAt));
+                }
             }
-            return baseline
+            var result = baseline
                 ? await _store.ApplyBaselineAsync(id, root, files, folderAdded)
-                : await _store.ApplyScanAsync(id, root, files, ignoredExtensions, scanKind);
+                : await _store.ApplyScanAsync(id, root, files, ignoredExtensions, scanKind, recursive);
+            if (unreadable > 0) await _store.RecordScanFailureAsync(id, root, $"Không đọc được {unreadable} tập tin do đang bị khóa.");
+            return result;
         }
         catch (Exception error)
         {

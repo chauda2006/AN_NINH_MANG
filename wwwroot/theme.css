@@ -1,0 +1,27 @@
+/* Chữ FileGuard thay cho logo */
+.brand-mark{display:none!important}
+.brand-copy strong, .gx-head h1{font-family:'Playfair Display',Georgia,serif!important;font-style:italic;font-weight:800!important;letter-spacing:.5px!important}
+.brand-copy strong{font-size:31px!important;line-height:1.2}
+.gx-head h1{font-size:42px!important}
+.brand-copy em{color:#e3da72;font-style:italic}
+@media(max-width:760px){.brand-copy{display:none}}
+
+:root[data-theme="dark"]{color-scheme:dark;--ink:#e9f0e5;--ink-soft:#cfe2c8;--muted:#9cc298;--faint:#86ab6d;--forest-deep:#a9d491;--line:#34463a;--line-soft:#2c3b31;--canvas:#121914;--surface:#1b251e;--emerald-soft:#263429;--rose-soft:#3d2829}
+[data-theme="dark"] :is(body,.app-main,.page-shell){background:var(--canvas)!important;color:var(--ink)}
+[data-theme="dark"] :is(.sidebar){background:#1d3a20!important}
+[data-theme="dark"] :is(.surface,.stat-card,.folder-add-panel,.folder-manager,.quick-search,.quick-search-results,.quick-result,.notification-button,.notification-dropdown,.notification-item,.confirm-dialog,.toast,.button-secondary,.button-quiet,.browse-button,.common-folder-option,.path-input-wrap,.search-field,.history-filters select,.setting-row select,.setting-extensions input,.copy-hash,.history-row,.file-row,.alert-row,.folder-row,.event-row,.setting-row){background:var(--surface)!important;color:var(--ink)!important;border-color:var(--line)!important}
+[data-theme="dark"] :is(.topbar,.surface-heading,.history-table-head,.files-table-head,.integrity-callout,.common-folders,.stat-symbol,.folder-icon,.folder-count,.empty-icon,.event-symbol,.callout-icon,.mono-badge,.file-status,.history-count-chip,.alert-summary,.alert-severity,[class*="kind-"],.quick-search kbd){background:var(--emerald-soft)!important;border-color:var(--line)!important}
+[data-theme="dark"] :is(.folder-row,.file-row,.history-row,.alert-row,.event-row,.quick-result,.notification-item,.common-folder-option):hover{background:var(--emerald-soft)!important}
+[data-theme="dark"] :is(.stat-card,.surface){box-shadow:none!important}
+[data-theme="dark"] :is(h1,h2,h3,.stat-value,.folder-name,input,select){color:var(--ink)}
+[data-theme="dark"] :is(.button-primary,#scan-all-secondary){background:#407f3e!important;color:#fff!important}
+[data-theme="dark"] :is(#scan-all,.button-danger){background:#a94f52!important;color:#fff!important}
+[data-theme="dark"] :is(.app-main,.gx-view,.gx-pop) :is(strong,b,dt,code,h4,td){color:var(--ink)!important}
+[data-theme="dark"] .app-main :is(p,small,.page-description,.eyebrow,.stat-label,.stat-foot){color:var(--muted)!important}
+[data-theme="dark"] .setting-row div>span{color:var(--muted)!important}
+
+/* Bỏ icon trang trí */
+.nav-icon,.stat-symbol,.empty-icon,.button-icon,.callout-icon,.folder-icon,.quick-search>span{display:none!important}
+.topbar .notification-button{width:auto;padding:0 14px;font:600 14px var(--font-ui)}
+.folder-row, .managed-folder-list .folder-row{grid-template-columns:minmax(0,1fr) auto auto!important}
+@media(max-width:760px){.folder-row, .managed-folder-list .folder-row{grid-template-columns:minmax(0,1fr)!important}.folder-row>.folder-count,.folder-row>.folder-actions{grid-column:1!important}}

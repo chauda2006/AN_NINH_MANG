@@ -105,7 +105,7 @@ function updateCounts(dashboard) {
 }
 
 function makeFolderRow(folder, manager = false) {
-  const row = make('div', 'folder-row');
+  const row = make('div', 'folder-row'); row.dataset.openFolder = folder.id;
   if (folder.isPaused) row.classList.add('is-paused');
   row.append(make('span', 'folder-icon', '▣'));
   const details = make('div', 'folder-details');
@@ -176,7 +176,7 @@ function renderFiles() {
   const rows = state.files.filter(file => (folder === 'all' || file.folderId === Number(folder)) && (status === 'all' || file.status === status) && (!query || `${file.path} ${file.folderPath}`.toLocaleLowerCase('vi').includes(query)));
   $('#files-count').textContent = `${rows.length} tập tin`;
   const list = $('#files-list'); list.replaceChildren(...rows.map(file => {
-    const row = make('div', 'file-row');
+    const row = make('div', 'file-row'); row.dataset.openFolder = file.folderId; row.dataset.openFile = file.path;
     const identity = make('div', 'file-identity'); identity.append(make('strong', '', pathName(file.path)));
     const root = file.folderPath.replace(/[\\/]+$/, '');
     const relative = file.path.toLocaleLowerCase().startsWith(root.toLocaleLowerCase()) ? file.path.slice(root.length).replace(/^[\\/]+/, '') : file.path;
@@ -205,7 +205,7 @@ function renderAlerts() {
   $('#alert-summary').textContent = `${state.alerts.length} cảnh báo đang mở`;
   const list = $('#alerts-list'); list.replaceChildren(...rows.map(alert => {
     const meta = eventMeta[alert.kind] || { label: alert.kind, icon: '!' };
-    const row = make('article', 'alert-row');
+    const row = make('article', 'alert-row'); row.dataset.openFolder = alert.folderId; row.dataset.openFile = alert.path;
     row.append(make('span', `event-symbol kind-${alert.kind}`, meta.icon));
     const body = make('div', 'alert-body');
     body.append(make('strong', '', `${meta.label} · ${pathName(alert.path)}`));

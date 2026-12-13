@@ -307,7 +307,7 @@ public sealed class FileGuardStore
         finally { _writeGate.Release(); }
     }
 
-    public async Task<ScanResult> ApplyScanAsync(int folderId, string root, List<FileRow> current, IReadOnlySet<string> ignoredExtensions, string scanKind)
+    public async Task<ScanResult> ApplyScanAsync(int folderId, string root, List<FileRow> current, IReadOnlySet<string> ignoredExtensions, string scanKind, bool recursive = true)
     {
         await _writeGate.WaitAsync();
         try
@@ -319,7 +319,8 @@ public sealed class FileGuardStore
             await using (var reader = await oldRead.ExecuteReaderAsync()) while (await reader.ReadAsync())
             {
                 var path = reader.GetString(0);
-                if (IsIgnoredExtension(path, ignoredExtensions)) ignoredBaselinePaths.Add(path);
+                // Đuôi bị bỏ qua hoặc nằm ngoài phạm vi quét thì không so sánh (tránh báo xóa giả).
+                if (IsIgnoredExtension(path, ignoredExtensions) || (!recursive && !string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase))) ignoredBaselinePaths.Add(path);
                 else baseline[path] = new(path, reader.GetString(1), reader.GetInt64(2), reader.GetString(3));
             }
             foreach (var path in ignoredBaselinePaths)
@@ -373,6 +374,8 @@ public sealed class FileGuardStore
                     {
                         var update = connection.CreateCommand(); update.Transaction = transaction; update.CommandText = "UPDATE alerts SET current_hash=$hash,detail=$detail WHERE id=$id";
                         update.Parameters.AddWithValue("$hash", issue.File?.Hash is null ? DBNull.Value : issue.File.Hash); update.Parameters.AddWithValue("$detail", issue.Detail); update.Parameters.AddWithValue("$id", old.Id); await update.ExecuteNonQueryAsync();
+                        if (!string.Equals(old.Hash, issue.File?.Hash, StringComparison.OrdinalIgnoreCase))
+                            await InsertEventAsync(connection, transaction, folderId, path, issue.Kind, "Tập tin tiếp tục bị thay đổi.", Now());
                         continue;
                     }
                 }

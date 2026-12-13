@@ -6,6 +6,8 @@ builder.Services.AddSingleton<FileGuardStore>();
 builder.Services.AddSingleton<FolderMonitor>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<FolderMonitor>());
 
+builder.AddLocalLogin();
+
 var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -14,6 +16,7 @@ var store = app.Services.GetRequiredService<FileGuardStore>();
 var monitor = app.Services.GetRequiredService<FolderMonitor>();
 await store.InitializeAsync();
 await monitor.RestoreAsync();
+app.MapExtras(store, monitor);
 
 app.MapGet("/api/dashboard", () => store.DashboardAsync());
 app.MapGet("/api/folders", () => store.FoldersAsync());

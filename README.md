@@ -11,6 +11,14 @@ FileGuard is a local .NET 8 file integrity monitor built for Group 6, Topic 16. 
 
 FileGuard scans the selected folders and watches for file system events while the application is running. Startup and scheduled scans can be configured in Settings. The Windows folder picker is available when FileGuard runs in the signed-in desktop session. File contents are read locally to calculate SHA-256; they are not uploaded.
 
+## Tài khoản
+
+Mở http://localhost:5286, nhập tên và mật khẩu rồi bấm "Đăng ký" (lần sau bấm "Đăng nhập"). Tài khoản lưu trong `data/users.db`; mật khẩu được băm bằng PBKDF2-SHA256 kèm salt. Sai 5 lần thì khóa 1 phút.
+
+## Tải lên và so sánh file Word
+
+Bấm "+ Mới" để tải tệp hoặc thư mục; tệp nằm trong thư mục `uploads/`. Sửa tệp trong `uploads/` bằng Word, hoặc tải đè bản đã sửa cùng tên, mục "Thay đổi Word" sẽ chỉ ra đoạn hoặc ô bảng bị sửa. Chỉ so phần chữ trong thân văn bản (không gồm đầu/cuối trang, định dạng, ảnh).
+
 ## Capabilities
 
 - Register and remove monitored folders.
