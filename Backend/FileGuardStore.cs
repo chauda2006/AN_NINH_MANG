@@ -99,6 +99,7 @@ public sealed class FileGuardStore
         await EnsureColumnAsync(connection, "folders", "scan_error", "TEXT NULL");
         await EnsureColumnAsync(connection, "folders", "ignore_temporary", "INTEGER NOT NULL DEFAULT 1");
         await EnsureColumnAsync(connection, "folders", "is_paused", "INTEGER NOT NULL DEFAULT 0");
+        await EnsureColumnAsync(connection, "folders", "is_file", "INTEGER NOT NULL DEFAULT 0");
         await EnsureColumnAsync(connection, "alerts", "dismissed_at", "TEXT NULL");
         await EnsureColumnAsync(connection, "alerts", "old_hash", "TEXT NULL");
         await EnsureColumnAsync(connection, "alerts", "previous_path", "TEXT NULL");
@@ -127,11 +128,11 @@ public sealed class FileGuardStore
         command.CommandText = """
             SELECT f.id,f.path,f.added_at,
               (SELECT COUNT(*) FROM observed_files o WHERE o.folder_id=f.id),
-              f.last_scanned_at,f.include_subdirectories,f.ignore_temporary,f.is_paused,f.scan_error
+              f.last_scanned_at,f.include_subdirectories,f.ignore_temporary,f.is_paused,f.scan_error,f.is_file
             FROM folders f ORDER BY f.id DESC
             """;
         await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync()) folders.Add(new(reader.GetInt32(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetInt32(5) != 0, reader.GetInt32(6) != 0, reader.GetInt32(7) != 0, reader.IsDBNull(8) ? null : reader.GetString(8)));
+        while (await reader.ReadAsync()) folders.Add(new(reader.GetInt32(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetInt32(5) != 0, reader.GetInt32(6) != 0, reader.GetInt32(7) != 0, reader.IsDBNull(8) ? null : reader.GetString(8), reader.GetInt32(9) != 0));
         return folders;
     }
 
@@ -151,11 +152,12 @@ public sealed class FileGuardStore
         return Convert.ToInt32(await command.ExecuteScalarAsync()) == 1;
     }
 
-    public async Task<int> AddFolderAsync(string path, bool includeSubdirectories, bool ignoreTemporary)
+    public async Task<int> AddFolderAsync(string path, bool includeSubdirectories, bool ignoreTemporary, bool isFile = false)
     {
         await using var connection = Open(); await connection.OpenAsync();
         var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO folders(path,added_at,include_subdirectories,ignore_temporary) VALUES($path,$at,$recursive,$ignore); SELECT last_insert_rowid();";
+        command.CommandText = "INSERT INTO folders(path,added_at,include_subdirectories,ignore_temporary,is_file) VALUES($path,$at,$recursive,$ignore,$file); SELECT last_insert_rowid();";
+        command.Parameters.AddWithValue("$file", isFile ? 1 : 0);
         command.Parameters.AddWithValue("$path", path); command.Parameters.AddWithValue("$at", Now()); command.Parameters.AddWithValue("$recursive", includeSubdirectories ? 1 : 0); command.Parameters.AddWithValue("$ignore", ignoreTemporary ? 1 : 0);
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
@@ -239,7 +241,7 @@ public sealed class FileGuardStore
             command.Parameters.AddWithValue("$key", key); command.Parameters.AddWithValue("$value", value); await command.ExecuteNonQueryAsync();
         }
         var recursive = connection.CreateCommand(); recursive.Transaction = transaction;
-        recursive.CommandText = "UPDATE folders SET include_subdirectories=$value";
+        recursive.CommandText = "UPDATE folders SET include_subdirectories=$value WHERE is_file=0";
         recursive.Parameters.AddWithValue("$value", settings.IncludeSubdirectories ? 1 : 0);
         await recursive.ExecuteNonQueryAsync();
         var log = connection.CreateCommand(); log.Transaction = transaction;
@@ -273,7 +275,14 @@ public sealed class FileGuardStore
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
-            var item = new FileDto(reader.GetInt32(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetInt64(5), reader.GetString(6), reader.GetString(7), reader.IsDBNull(8) ? "" : reader.GetString(8));
+            var path = reader.GetString(2);
+            var size = reader.GetInt64(5);
+            var state = reader.GetString(7);
+            if (state == "intact" && size == 0 && path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase))
+                state = "empty";
+            var item = new FileDto(reader.GetInt32(0), reader.GetString(1), path, reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4), size, reader.GetString(6), state,
+                reader.IsDBNull(8) ? "" : reader.GetString(8));
             if (!string.IsNullOrWhiteSpace(status) && !item.Status.Equals(status, StringComparison.OrdinalIgnoreCase)) continue;
             if (!string.IsNullOrWhiteSpace(search) && !item.Path.Contains(search, StringComparison.OrdinalIgnoreCase) && !item.FolderPath.Contains(search, StringComparison.OrdinalIgnoreCase)) continue;
             result.Add(item);
@@ -299,7 +308,7 @@ public sealed class FileGuardStore
                 await InsertFileAsync(connection, transaction, "observed_files", folderId, file, "intact", now);
             }
             await UpdateFolderScanAsync(connection, transaction, folderId, now, null);
-            if (folderAdded) await InsertEventAsync(connection, transaction, folderId, root, "folder_added", "Thư mục đã được thêm vào danh sách giám sát.", now);
+            if (folderAdded) await InsertEventAsync(connection, transaction, folderId, root, "folder_added", "Đã thêm vào danh sách giám sát.", now);
             await InsertEventAsync(connection, transaction, folderId, root, "baseline", $"Đã tạo mốc SHA-256 cho {current.Count} tập tin.", now);
             await InsertEventAsync(connection, transaction, folderId, root, "baseline_scan", $"Hoàn tất quét mốc chuẩn · {current.Count} tập tin.", now);
             await transaction.CommitAsync(); return new(current.Count, 0, now);
@@ -533,7 +542,8 @@ public sealed class FileGuardStore
     {
         var folders = await FoldersAsync(); var files = await FilesAsync(); var alertCount = await OpenAlertCountAsync();
         var statusEvents = await EventsAsync(8);
-        return new { folders, files = files.Count(file => file.Status != "deleted"), safe = files.Count(file => file.Status == "intact"), alerts = alertCount, unreadAlerts = alertCount, latestEvents = statusEvents };
+        return new { folders, files = files.Count(file => file.Status != "deleted"), safe = files.Count(file => file.Status == "intact"),
+            emptyWordFiles = files.Count(file => file.Status == "empty"), alerts = alertCount, unreadAlerts = alertCount, latestEvents = statusEvents };
     }
 
     public async Task ClearEventsAsync()

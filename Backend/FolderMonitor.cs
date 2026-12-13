@@ -21,13 +21,13 @@ public sealed class FolderMonitor : BackgroundService
         _watcherEnabled = settings.RealTimeMonitoring;
         _ignoredExtensions = FileGuardStore.ParseExtensions(settings.IgnoredExtensions);
         var folders = await _store.FoldersAsync();
-        foreach (var folder in folders) if (!folder.IsPaused && _watcherEnabled) TryStartWatcher(folder.Id, folder.Path, folder.IncludeSubdirectories);
+        foreach (var folder in folders) if (!folder.IsPaused && _watcherEnabled) TryStartWatcher(folder);
         if (settings.ScanOnStartup) await ScanAllAsync("startup_scan");
     }
 
     public async Task<ScanResult> AddFolderAsync(int id, string path, bool recursive, bool ignoreTemporary)
     {
-        if (_watcherEnabled) TryStartWatcher(id, path, recursive);
+        if (_watcherEnabled && await _store.FolderAsync(id) is { } folder) TryStartWatcher(folder);
         try { return await ScanAsync(id, path, true, recursive, "baseline_scan", folderAdded: true, ignoreTemporary); }
         catch { Stop(id); throw; }
     }
@@ -63,7 +63,7 @@ public sealed class FolderMonitor : BackgroundService
         foreach (var watcher in _watchers.Values) watcher.Dispose();
         _watchers.Clear();
         if (_watcherEnabled)
-            foreach (var folder in await _store.FoldersAsync()) if (!folder.IsPaused) TryStartWatcher(folder.Id, folder.Path, folder.IncludeSubdirectories);
+            foreach (var folder in await _store.FoldersAsync()) if (!folder.IsPaused) TryStartWatcher(folder);
     }
 
     public async Task SetPausedAsync(int id, bool paused)
@@ -72,7 +72,7 @@ public sealed class FolderMonitor : BackgroundService
         if (paused) { Stop(id); return; }
         var folder = await _store.FolderAsync(id);
         if (folder is null) return;
-        if (_watcherEnabled) TryStartWatcher(id, folder.Path, folder.IncludeSubdirectories);
+        if (_watcherEnabled) TryStartWatcher(folder);
         await ScanAsync(id, folder.Path, false, folder.IncludeSubdirectories, "manual_scan", ignoreTemporary: folder.IgnoreTemporary);
     }
 
@@ -80,15 +80,7 @@ public sealed class FolderMonitor : BackgroundService
     {
         var alert = await _store.AlertAsync(alertId);
         if (alert is null) throw new InvalidOperationException("Cảnh báo không còn hoạt động hoặc đã được xác nhận.");
-        FileRow? current = null;
-        if (File.Exists(alert.Path))
-        {
-            var info = new FileInfo(alert.Path);
-            using var stream = new FileStream(alert.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
-            info.Refresh();
-            current = new(alert.Path, hash, info.Length, info.LastWriteTimeUtc.ToString("O"));
-        }
+        var current = File.Exists(alert.Path) ? await ReadFileAsync(alert.Path) : null;
         await _store.AcknowledgeAlertAsync(alertId, current?.Hash, current);
     }
 
@@ -100,14 +92,20 @@ public sealed class FolderMonitor : BackgroundService
         if (_debounce.TryRemove(id, out var token)) token.Cancel();
     }
 
-    private bool TryStartWatcher(int id, string path, bool recursive)
+    private bool TryStartWatcher(FolderDto folder)
     {
-        if (!Directory.Exists(path)) return false;
+        var id = folder.Id;
+        var path = folder.Path;
+        var directory = folder.IsFile ? Path.GetDirectoryName(path)! : path;
+        var recursive = !folder.IsFile && folder.IncludeSubdirectories;
+        if (!Directory.Exists(directory)) return false;
         try
         {
             Stop(id);
-            var watcher = new FileSystemWatcher(path)
+            var watcher = new FileSystemWatcher(directory)
             {
+                // Word có thể lưu bằng cách đổi tên một tệp tạm thành tệp gốc.
+                Filter = folder.IsFile ? Path.GetFileName(path) : "*",
                 IncludeSubdirectories = recursive,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
                 InternalBufferSize = 32 * 1024,
@@ -152,31 +150,17 @@ public sealed class FolderMonitor : BackgroundService
         }
     }
 
-    private async Task<ScanResult> ScanAsync(int id, string root, bool baseline, bool recursive, string scanKind, bool folderAdded = false, bool ignoreTemporary = true)
+    private async Task<FileRow> ReadFileAsync(string path)
     {
-        await _scanGate.WaitAsync();
-        try
+        var word = Path.GetExtension(path).Equals(".docx", StringComparison.OrdinalIgnoreCase);
+        for (var attempt = 0; ; attempt++)
         {
-            if (!Directory.Exists(root)) throw new DirectoryNotFoundException("Thư mục không tồn tại hoặc đã bị ngắt kết nối.");
-            var folder = await _store.FolderAsync(id);
-            if (folder?.IsPaused == true && !folderAdded) throw new InvalidOperationException("Thư mục đang tạm dừng giám sát.");
-            if (folder is not null) ignoreTemporary = folder.IgnoreTemporary;
-            var ignoredExtensions = new HashSet<string>(_ignoredExtensions, StringComparer.OrdinalIgnoreCase);
-            if (ignoreTemporary) ignoredExtensions.UnionWith(new[] { ".tmp", ".temp", ".bak", ".swp", ".part" });
-            ignoredExtensions.UnionWith(new[] { ".suo", ".wsuo" }); // file trạng thái của Visual Studio
-            var files = new List<FileRow>();
-            var unreadable = 0;
-            var known = await _store.FilesAsync(id);
-            var search = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            foreach (var path in Directory.EnumerateFiles(root, "*", search))
+            try
             {
-                if (Path.GetFileName(path).StartsWith("~$") || IsFileGuardDatabase(path) || ignoredExtensions.Contains(Path.GetExtension(path))) continue;
-                try
-                {
-                var info = new FileInfo(path);
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1024 * 64, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+                    64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
                 string hash;
-                if (Path.GetExtension(path).Equals(".docx", StringComparison.OrdinalIgnoreCase))
+                if (word)
                 {
                     using var copy = new MemoryStream();
                     await stream.CopyToAsync(copy);
@@ -185,10 +169,51 @@ public sealed class FolderMonitor : BackgroundService
                     WordDiff.Save(_store.DataPath, hash, bytes);
                 }
                 else hash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
-                info.Refresh();
-                files.Add(new(path, hash, info.Length, info.LastWriteTimeUtc.ToString("O")));
+                var info = new FileInfo(path);
+                return new(path, hash, info.Length, info.LastWriteTimeUtc.ToString("O"));
+            }
+            catch (IOException e) when (word && attempt < 3 && (e.HResult & 0xffff) is 32 or 33)
+            {
+                // Word có thể khóa tệp trong khi lưu rồi mở khóa mà không phát thêm sự kiện.
+                await Task.Delay(250 << attempt);
+            }
+        }
+    }
+
+    private async Task<ScanResult> ScanAsync(int id, string root, bool baseline, bool recursive, string scanKind, bool folderAdded = false, bool ignoreTemporary = true)
+    {
+        await _scanGate.WaitAsync();
+        try
+        {
+            var folder = await _store.FolderAsync(id) ?? throw new InvalidOperationException("Vị trí không còn được giám sát.");
+            var directory = folder.IsFile ? Path.GetDirectoryName(root)! : root;
+            if (!Directory.Exists(directory)) throw new DirectoryNotFoundException("Thư mục không tồn tại hoặc đã bị ngắt kết nối.");
+            if (folder.IsPaused && !folderAdded) throw new InvalidOperationException("Đang tạm dừng giám sát.");
+            ignoreTemporary = folder.IgnoreTemporary;
+            var ignoredExtensions = new HashSet<string>(_ignoredExtensions, StringComparer.OrdinalIgnoreCase);
+            if (ignoreTemporary) ignoredExtensions.UnionWith(new[] { ".tmp", ".temp", ".bak", ".swp", ".part" });
+            ignoredExtensions.UnionWith(new[] { ".suo", ".wsuo" }); // file trạng thái của Visual Studio
+            var files = new List<FileRow>();
+            var unreadable = 0;
+            var known = await _store.FilesAsync(id);
+            var search = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+            IEnumerable<string> paths = folder.IsFile ? [root] : Directory.EnumerateFiles(root, "*", search);
+            foreach (var path in paths)
+            {
+                if (Path.GetFileName(path).StartsWith("~$") || IsFileGuardDatabase(path) || ignoredExtensions.Contains(Path.GetExtension(path)))
+                {
+                    if (folder.IsFile) throw new InvalidOperationException("Tệp này thuộc danh sách bỏ qua. Hãy kiểm tra Cài đặt.");
+                    continue;
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                try
+                {
+                    files.Add(await ReadFileAsync(path));
+                }
+                catch (FileNotFoundException) when (folder.IsFile && !baseline)
+                {
+                    // Vẫn giữ đăng ký theo đường dẫn để phát hiện khi tệp được tạo lại.
+                }
+                catch (Exception error) when (!folder.IsFile && error is (IOException or UnauthorizedAccessException))
                 {
                     // File bị khóa: giữ trạng thái đã biết, không coi là đã xóa, vẫn quét các file khác.
                     unreadable++;
@@ -198,7 +223,7 @@ public sealed class FolderMonitor : BackgroundService
             }
             var result = baseline
                 ? await _store.ApplyBaselineAsync(id, root, files, folderAdded)
-                : await _store.ApplyScanAsync(id, root, files, ignoredExtensions, scanKind, recursive);
+                : await _store.ApplyScanAsync(id, directory, files, ignoredExtensions, scanKind, recursive);
             if (unreadable > 0) await _store.RecordScanFailureAsync(id, root, $"Không đọc được {unreadable} tập tin do đang bị khóa.");
             return result;
         }

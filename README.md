@@ -1,23 +1,48 @@
 # FileGuard
 
-FileGuard is a local .NET 8 file integrity monitor built for Group 6, Topic 16. Folder registrations, SHA-256 baselines, observed file states, alerts, settings, and activity history are stored in `data/fileguard.db`.
+FileGuard is a local .NET 10 file integrity monitor built for Group 6, Topic 16. File and folder registrations, SHA-256 baselines, observed file states, alerts, settings, and activity history are stored in `data/fileguard.db`.
 
-## Run
+## Mở ứng dụng Windows
 
-1. Install the .NET 8 SDK.
+Nhấp đúp `FileGuard.exe` tại thư mục gốc dự án. Bản Windows x64 đã đóng gói .NET và dùng Microsoft Edge WebView2 Runtime. Không cần mở Terminal hoặc trình duyệt. Giao diện gọi API ngay trong tiến trình qua `TestServer`, không mở cổng mạng.
+
+- Đặt tệp thực thi cạnh `AN_NINH_MANG.csproj` để dùng lại `data/` của dự án. Muốn mở từ Desktop, hãy tạo lối tắt đến tệp này.
+- Khi mang riêng `FileGuard.exe` ra ngoài thư mục dự án, ứng dụng dùng `%LOCALAPPDATA%\FileGuard\Workspace` cho dữ liệu và tài khoản riêng. Tệp thực thi không chứa tài liệu hay cơ sở dữ liệu cá nhân.
+- Thu nhỏ cửa sổ để tiếp tục giám sát. Đóng cửa sổ sẽ dừng giám sát. Tránh chạy đồng thời bản web và ứng dụng với cùng cơ sở dữ liệu.
+
+### Cập nhật sau khi sửa mã nguồn
+
+Lưu mã nguồn rồi nhấp đúp [CapNhatApp.bat](CapNhatApp.bat). Tệp này dùng SDK .NET trong `%LOCALAPPDATA%\FileGuard\dotnet` nếu có hoặc dùng `dotnet` trong PATH. Khi đóng gói thành công, trình cập nhật đóng đúng ứng dụng trong thư mục dự án, lưu bản trước ở `Desktop\obj\FileGuard.previous.exe`, thay `FileGuard.exe` và mở lại. Nếu biên dịch lỗi, bản đang chạy được giữ nguyên. Dữ liệu trong `data/` không bị thay thế.
+
+Nếu muốn cập nhật thủ công, đóng ứng dụng rồi chạy hai lệnh sau từ thư mục gốc bằng PowerShell với SDK .NET 10.0.4xx.
+
+```powershell
+dotnet publish .\Desktop\FileGuard.csproj -c Release
+Copy-Item .\Desktop\bin\Release\net10.0-windows\win-x64\publish\FileGuard.exe .\FileGuard.exe
+```
+
+## Run the web version
+
+1. Install the .NET 10 SDK (10.0.4xx, as specified by `global.json`).
 2. From this directory, run `dotnet restore` and `dotnet run`.
 3. Open the local URL printed by ASP.NET Core in your browser.
-4. Add a folder using the Windows folder picker or enter its full path.
+4. Select a file or folder using the Windows picker or enter its full path.
 
 FileGuard scans the selected folders and watches for file system events while the application is running. Startup and scheduled scans can be configured in Settings. The Windows folder picker is available when FileGuard runs in the signed-in desktop session. File contents are read locally to calculate SHA-256; they are not uploaded.
 
 ## Tài khoản
 
-Mở http://localhost:5286, nhập tên và mật khẩu rồi bấm "Đăng ký" (lần sau bấm "Đăng nhập"). Tài khoản lưu trong `data/users.db`; mật khẩu được băm bằng PBKDF2-SHA256 kèm salt. Sai 5 lần thì khóa 1 phút.
+Mở ứng dụng hoặc truy cập http://localhost:5286 nếu dùng bản web. Nhập tên và mật khẩu rồi bấm "Đăng ký" (lần sau bấm "Đăng nhập"). Tài khoản lưu trong `data/users.db`. Mật khẩu được băm bằng PBKDF2-SHA256 kèm salt. Sai 5 lần thì khóa 1 phút.
 
-## Tải lên và so sánh file Word
+## Giám sát và so sánh tệp Word
 
-Bấm "+ Mới" để tải tệp hoặc thư mục; tệp nằm trong thư mục `uploads/`. Sửa tệp trong `uploads/` bằng Word, hoặc tải đè bản đã sửa cùng tên, mục "Thay đổi Word" sẽ chỉ ra đoạn hoặc ô bảng bị sửa. Chỉ so phần chữ trong thân văn bản (không gồm đầu/cuối trang, định dạng, ảnh).
+Chọn **+ Giám sát → Giám sát tệp gốc**, chọn tệp `.docx` hoặc dán đường dẫn rồi bấm **Bắt đầu giám sát**. Để theo dõi nhiều tệp tại chỗ, chọn **Giám sát thư mục có sẵn**. FileGuard đọc trực tiếp đường dẫn đã chọn. Bạn chỉ cần lưu thay đổi ở đúng vị trí đó.
+
+FileGuard lưu mã SHA-256 và phần chữ dùng để so sánh Word trong `data/`. Ứng dụng không tạo thêm tệp `.docx`. Tài liệu có mốc 0 byte được đánh dấu **Tệp Word rỗng**.
+
+Khi bật giám sát thời gian thực, đợi khoảng 5–6 giây sau khi lưu hoặc bấm **Quét toàn bộ**. Mục **Cảnh báo** hiển thị thay đổi SHA-256. **Thay đổi Word** so sánh các đoạn và ô bảng trong thân tài liệu của các cảnh báo sửa đổi đang mở. Thay đổi ảnh, định dạng, đầu trang và chân trang có thể làm đổi mã băm mà không làm đổi phần chữ được so sánh.
+
+Kiểm thử trên Windows với PowerShell 7 bằng `dotnet build -c Release` rồi `./tests/WordMonitoring.ps1`. Bài thử dùng dữ liệu riêng trong `obj/`.
 
 ## Capabilities
 

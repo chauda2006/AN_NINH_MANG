@@ -33,7 +33,51 @@ public static class WindowsFolderPicker
     [DllImport("ole32.dll")]
     private static extern void CoTaskMemFree(IntPtr memory);
 
-    public static Task<FolderDialogResult> OpenAsync(CancellationToken cancellationToken = default)
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct OpenFileName
+    {
+        public int Size;
+        public IntPtr Owner, Instance, Filter, CustomFilter;
+        public int MaxCustomFilter, FilterIndex;
+        public IntPtr File;
+        public int MaxFile;
+        public IntPtr FileTitle;
+        public int MaxFileTitle;
+        public IntPtr InitialDirectory;
+        public string Title;
+        public int Flags;
+        public ushort FileOffset, FileExtension;
+        public IntPtr DefaultExtension, CustomData, Hook, TemplateName, Reserved;
+        public int ReservedValue, FlagsEx;
+    }
+
+    [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetOpenFileName(ref OpenFileName dialog);
+
+    [DllImport("comdlg32.dll")]
+    private static extern uint CommDlgExtendedError();
+
+    private static FolderDialogResult ChooseFile()
+    {
+        const int capacity = 32768;
+        var buffer = Marshal.AllocHGlobal(capacity * sizeof(char));
+        try
+        {
+            Marshal.WriteInt16(buffer, 0);
+            var dialog = new OpenFileName
+            {
+                Size = Marshal.SizeOf<OpenFileName>(), File = buffer, MaxFile = capacity,
+                Title = "Chọn tệp gốc cần giám sát",
+                Flags = 0x80000 | 0x1000 | 0x800 | 0x8 // Explorer, existing file/path, no directory change
+            };
+            if (GetOpenFileName(ref dialog)) return new(Marshal.PtrToStringUni(buffer), false);
+            if (CommDlgExtendedError() != 0) throw new InvalidOperationException("Không mở được hộp thoại. Hãy dán đường dẫn tệp.");
+            return new(null, true);
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    public static Task<FolderDialogResult> OpenAsync(CancellationToken cancellationToken = default, bool file = false)
     {
         if (!OperatingSystem.IsWindows()) return Task.FromResult(new FolderDialogResult(null, true));
         var completion = new TaskCompletionSource<FolderDialogResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -43,6 +87,11 @@ public static class WindowsFolderPicker
             IntPtr itemId = IntPtr.Zero;
             try
             {
+                if (file)
+                {
+                    completion.TrySetResult(ChooseFile());
+                    return;
+                }
                 displayName = Marshal.AllocHGlobal(1024);
                 var info = new BrowseInfo
                 {

@@ -7,3 +7,4 @@ uploads/
 .dotnet-home/
 *.user
 *.suo
+/FileGuard.exe

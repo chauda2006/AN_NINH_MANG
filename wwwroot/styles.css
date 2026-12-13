@@ -34,6 +34,12 @@ body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--canvas)
 button, input, select { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
+#empty-documents, .file-status.status-empty {
+  background: #fff4d9;
+  color: #763c0d;
+  border: 1px solid #d8ad66;
+}
+#empty-documents { margin-bottom: 16px; white-space: normal; height: auto; text-align: left; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); border: 0; }
 
 /* Sidebar */

@@ -33,19 +33,9 @@
     .gx-pop hr{border:0;border-top:1px solid var(--line);margin:6px 0}
     .gx-view .gx-tools{display:flex;justify-content:flex-end;gap:8px}
     .gx-view .gx-tools button:first-child:not(:last-child){margin-right:auto}
-    .gx-view .gx-tools button,.gx-actions button{width:auto;margin:0;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:600 13px var(--font-ui);cursor:pointer;text-align:center}
-    .gx-view .gx-tools .gx-danger{color:#b3383c;border-color:#b3383c}
-    .gx-back{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:#0007}
-    .gx-dialog{width:100%;max-width:420px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:22px;font:14px var(--font-ui);box-shadow:0 20px 50px #0005;overflow-wrap:anywhere}
-    .gx-dialog h3{margin:0 0 8px;font-size:17px}.gx-dialog p{white-space:pre-wrap;margin:0;color:var(--muted)}
-    .gx-dialog input{width:100%;box-sizing:border-box;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:14px var(--font-ui)}
-    .gx-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
-    .gx-actions .gx-primary{background:var(--forest);border-color:var(--forest);color:#fff}
-    .gx-actions .gx-danger{background:#b3383c;border-color:#b3383c;color:#fff}
+    .gx-view .gx-tools button{width:auto;margin:0;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:600 13px var(--font-ui);cursor:pointer;text-align:center}
     .gx-view .gx-kind{margin:16px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)}
     .gx-group{padding:10px 22px;font:700 12px var(--font-ui);letter-spacing:1px;text-transform:uppercase;background:var(--canvas);color:var(--muted);border-bottom:1px solid var(--line)}
-    .gx-line{display:flex;gap:8px;align-items:center}.gx-view .gx-line button:first-child{flex:1}
-    .gx-del,.gx-view .gx-line .gx-del{width:auto;flex:none;margin-left:6px;padding:6px 12px;background:var(--surface);color:#b3383c;border:1px solid #b3383c;border-radius:6px;font:600 12px var(--font-ui);cursor:pointer}
     .gx-old{background:#fce8e6;color:#1a261b}.gx-new{background:#e6f4ea;color:#1a261b}`);
   document.head.append(style);
 
@@ -83,52 +73,26 @@
   const show = name => { const same = open === name; close(); if (same) return null; open = name; pop = el('div', 'gx-pop'); document.body.append(pop); return pop; };
   const item = (parent, label, action) => { const b = el('button', '', label); b.onclick = action; parent.append(b); };
 
-  const pick = folder => {
-    const input = el('input'); input.type = 'file'; input.multiple = true; input.webkitdirectory = folder;
-    input.onchange = async () => {
-      close();
-      try {
-        const files = [...input.files].filter(f => !/(^|\/)\.vs\/|\.w?suo$/i.test(f.webkitRelativePath || f.name));
-        const errors = [];
-        for (const file of files) {
-          const data = new FormData();
-          data.append('path', file.webkitRelativePath || file.name); data.append('file', file);
-          try { await send('/api/upload', { method: 'POST', body: data }); }
-          catch (error) { errors.push(`${file.name}: ${error.message}`); }
-        }
-        await dialog('Tải lên hoàn tất', { text: `Đã tải ${files.length - errors.length}/${files.length} tệp, bỏ qua ${input.files.length - files.length} tệp hệ thống.`
-          + (errors.length ? `\nLỗi:\n${errors.slice(0, 5).join('\n')}` : '') });
-        location.reload();
-      } catch (error) { fail(error); }
-    };
-    input.click();
-  };
-
-  const dialog = (title, { text = '', input = false, ok = 'Đồng ý', cancel = null, danger = false } = {}) => new Promise(done => {
-    const back = el('div', 'gx-back'), box = el('div', 'gx-dialog'), field = el('input'), actions = el('div', 'gx-actions');
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
-    box.append(el('h3', '', title)); if (text) box.append(el('p', '', text)); if (input) box.append(field);
-    const finish = value => { back.remove(); done(value); };
-    if (cancel) item(actions, cancel, () => finish(null));
-    item(actions, ok, () => finish(input ? field.value.trim() : true));
-    actions.lastChild.className = danger ? 'gx-danger' : 'gx-primary';
-    box.append(actions); back.append(box); document.body.append(back);
-    back.onkeydown = e => { if (e.key === 'Escape') finish(null); else if (e.key === 'Enter' && input) finish(field.value.trim()); };
-    (input ? field : danger ? actions.firstChild : actions.lastChild).focus();
-  });
-  const fail = error => dialog('Không thực hiện được', { text: error.message });
-
-  const label = { intact: 'Nguyên vẹn', modified: 'ĐÃ BỊ SỬA', added: 'Mới thêm', deleted: 'Đã bị xóa', pending: 'Chưa quét' };
-  let view = null;
+  const fail = error => showRequestError(error);
+  const label = { intact: 'Nguyên vẹn', modified: 'ĐÃ BỊ SỬA', added: 'Mới thêm', deleted: 'Đã bị xóa', pending: 'Chưa quét', empty: 'Tệp Word rỗng (0 byte)' };
+  let view = null, viewRequest = 0;
+  const closeView = () => { viewRequest++; view?.remove(); view = null; };
   const openView = title => {
     view?.remove(); view = el('div', 'gx-view'); view.setAttribute('role', 'dialog');
-    const tools = el('div', 'gx-tools'); item(tools, 'Đóng', () => view.remove()); view.append(tools, el('h2', '', title)); document.body.append(view); return view;
+    const tools = el('div', 'gx-tools'); item(tools, 'Đóng', closeView); view.append(tools, el('h2', '', title)); document.body.append(view); return view;
   };
-  const showFile = async (folderId, path) => {
+  const showFile = async (folderId, path, previous = null) => {
+    const request = ++viewRequest;
     const d = await (await send(`/api/inspect?folderId=${folderId}&path=${encodeURIComponent(path)}`)).json();
+    const signature = [d.status, d.hash, d.baselineHash, d.modifiedAt].join('|');
+    if (request !== viewRequest || previous?.dataset.signature === signature) return;
     const box = openView(path.split(/[\\/]/).pop());
+    box.dataset.signature = signature;
+    box.refresh = () => showFile(folderId, path, box);
     const tools = box.querySelector('.gx-tools'); item(tools, 'Danh sách tập tin', () => showFolder(folderId)); tools.prepend(tools.lastChild);
-    box.append(el('p', '', `Trạng thái: ${label[d.status] || d.status}`),
+    if (d.status === 'empty') box.append(el('p', 'gx-old', 'Tệp này có 0 byte. Không có nội dung Word để đối chiếu.'));
+    box.append(el('p', '', `Đường dẫn đang giám sát: ${path}`),
+      el('p', '', `Trạng thái: ${label[d.status] || d.status}`),
       el('p', '', `Người lưu cuối: ${d.savedBy || 'Không xác định được (file không ghi tên)'}`),
       el('p', '', `Sửa lúc: ${d.modifiedAt ? new Date(d.modifiedAt).toLocaleString('vi-VN') : 'Không rõ'}`));
     if (d.changes) {
@@ -140,11 +104,7 @@
         if (c.after != null) box.append(el('p', 'gx-new', `Sau: ${c.after}`));
       }
     }
-    if (d.canDelete) {
-      item(tools, 'Xóa tập tin', () => remove(folderId, path));
-      tools.lastChild.className = 'gx-danger';
-    }
-    if (d.status !== 'deleted') {
+    if (d.status !== 'deleted' && d.status !== 'empty') {
       const url = `/api/preview?folderId=${folderId}&path=${encodeURIComponent(path)}`;
       const p = await (await send(url)).json();
       box.append(el('h3', '', 'Nội dung file'));
@@ -170,20 +130,13 @@
     ['Hình ảnh', /\.(png|jpe?g|gif|webp|bmp)$/i], ['File nén', /\.(zip|rar|7z)$/i], ['Văn bản và mã nguồn', /\.(txt|md|json|xml|cs|js|html|css|py|sql)$/i]];
   const kindOf = path => { const i = kinds.findIndex(k => k[1].test(path)); return i < 0 ? kinds.length : i; };
   const kindName = i => kinds[i]?.[0] || 'Khác';
-  const inUploads = path => /[\\/]uploads[\\/]/i.test(path);
-  const remove = async (folderId, path) => {
-    if (!await dialog('Xóa tập tin?', { text: `"${path.split(/[\\/]/).pop()}" sẽ bị xóa hẳn, không khôi phục được.`, ok: 'Xóa', cancel: 'Hủy', danger: true })) return;
-    try { await send(`/api/uploads/file?folderId=${folderId}&path=${encodeURIComponent(path)}`, { method: 'DELETE' }); location.reload(); }
-    catch (error) { fail(error); }
-  };
-  const deleteButton = (folderId, path) => {
-    const b = el('button', 'gx-del', 'Xóa'); b.type = 'button';
-    b.onclick = event => { event.stopPropagation(); remove(folderId, path); };
-    return b;
-  };
   const showFolder = async folderId => {
+    const request = ++viewRequest;
     const files = await (await send(`/api/files?folderId=${folderId}`)).json();
+    if (request !== viewRequest) return;
+    const scroll = view?.scrollTop || 0;
     const box = openView('Tập tin trong thư mục');
+    box.refresh = () => showFolder(folderId);
     if (!files.length) box.append(el('p', '', 'Thư mục chưa có tập tin.'));
     files.sort((x, y) => kindOf(x.path) - kindOf(y.path));
     let last = -1;
@@ -191,13 +144,14 @@
       const kind = kindOf(f.path);
       if (kind !== last) box.append(el('h3', 'gx-kind', `${kindName(kind)} (${files.filter(x => kindOf(x.path) === kind).length})`));
       last = kind;
-      const line = el('div', 'gx-line');
-      item(line, `${f.path.slice(f.folderPath.length + 1)}  (${label[f.status] || f.status})`, () => showFile(folderId, f.path).catch(fail));
-      if (f.status !== 'deleted' && inUploads(f.path)) line.append(deleteButton(folderId, f.path));
-      box.append(line);
+      item(box, `${f.path.slice(f.folderPath.length + 1) || pathName(f.path)}  (${label[f.status] || f.status})`, () => showFile(folderId, f.path).catch(fail));
     }
+    box.scrollTop = scroll;
   };
-  // Trang "Tập tin": nhóm theo loại và thêm nút Xóa mỗi khi danh sách được vẽ lại.
+  document.addEventListener('fileguard-updated', () => {
+    if (view?.isConnected) view.refresh?.().catch(fail);
+  });
+  // Trang "Tập tin": nhóm theo loại mỗi khi danh sách được vẽ lại.
   const fileList = document.querySelector('#files-list');
   const decorate = () => {
     const rows = [...fileList.querySelectorAll('.file-row')];
@@ -209,8 +163,6 @@
       const kind = kindOf(row.dataset.openFile);
       if (kind !== last) fileList.append(el('div', 'gx-kind gx-group', kindName(kind)));
       last = kind; fileList.append(row);
-      const copy = row.querySelector('.copy-hash');
-      if (copy && inUploads(row.dataset.openFile)) copy.after(deleteButton(row.dataset.openFolder, row.dataset.openFile));
     }
     observer.observe(fileList, { childList: true });
   };
@@ -225,36 +177,20 @@
   });
 
   const bar = el('div', 'gx-bar');
-  item(bar, '+ Mới', () => {
+  item(bar, '+ Giám sát', () => {
     const menu = show('new'); if (!menu) return;
-    const heading = text => menu.append(el('div', 'gx-title', text));
-    heading('Thêm vào giám sát');
-    item(menu, 'Giám sát thư mục có sẵn', () => { close(); document.querySelector('#overview-add-folder').click(); });
-    item(menu, 'Tải tệp lên', () => pick(false));
-    item(menu, 'Tải thư mục lên', () => pick(true));
-    menu.append(el('hr'));
-    heading('Tạo mới');
-    item(menu, 'Thư mục', async () => {
-      close();
-      const name = await dialog('Thư mục mới', { input: true, ok: 'Tạo', cancel: 'Hủy' }); if (!name) return;
-      try { const r = await (await send('/api/uploads/folder', json({ name }))).json(); await dialog('Đã tạo thư mục', { text: r.path }); }
-      catch (error) { fail(error); }
-    });
-    for (const [type, label] of [['docx', 'Tài liệu Word'], ['xlsx', 'Bảng tính Excel'], ['pptx', 'Trang trình bày PowerPoint']]) {
-      item(menu, label, async () => {
-        close();
-        const name = await dialog(`${label} mới`, { text: `Phần đuôi .${type} được thêm tự động.`, input: true, ok: 'Tạo', cancel: 'Hủy' }); if (!name) return;
-        try {
-          const r = await (await send('/api/uploads/new', json({ name, type }))).json();
-          await dialog(r.opened ? 'Đã tạo và mở tập tin' : 'Đã tạo tập tin', { text: r.path }); location.reload();
-        } catch (error) { fail(error); }
-      });
-    }
+
+    menu.append(el('div', 'gx-title', 'Chọn vị trí gốc'));
+    item(menu, 'Giám sát tệp gốc', () => { close(); openAddFolder('file'); });
+    item(menu, 'Giám sát thư mục có sẵn', () => { close(); openAddFolder('folder'); });
   });
-  item(bar, 'Thay đổi Word', async () => {
-    const panel = show('word'); if (!panel) return;
+  let wordRequest = 0;
+  const loadWordChanges = async panel => {
+    const request = ++wordRequest;
     const docs = await (await send('/api/word-changes')).json();
-    if (!docs.length) panel.append(el('div', 'gx-doc', 'Chưa có file Word nào bị sửa.'));
+    if (panel !== pop || request !== wordRequest) return;
+    panel.replaceChildren();
+    if (!docs.length) panel.append(el('div', 'gx-doc', 'Chưa có cảnh báo sửa tệp .docx. Hãy chọn Giám sát tệp gốc trước khi sửa và lưu tài liệu.'));
     for (const doc of docs) {
       const box = el('div', 'gx-doc'); box.append(el('strong', '', doc.path));
       if (!doc.changes) box.append(el('p', '', 'Không có bản chữ để so sánh.'));
@@ -266,6 +202,13 @@
       }
       panel.append(box);
     }
+  };
+  item(bar, 'Thay đổi Word', () => {
+    const panel = show('word');
+    if (panel) loadWordChanges(panel).catch(fail);
+  });
+  document.addEventListener('word-alerts-changed', () => {
+    if (open === 'word') loadWordChanges(pop).catch(fail);
   });
   item(bar, 'Đăng xuất', async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.reload(); });
   bar.lastChild.title = me.name;

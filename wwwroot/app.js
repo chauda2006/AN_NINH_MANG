@@ -18,11 +18,12 @@ const eventMeta = {
   history_cleared: { label: 'Xóa nhật ký cũ', icon: '−' }
 };
 const statusMeta = {
+  empty: { label: 'Tệp Word rỗng', className: 'status-empty' },
   intact: { label: 'Nguyên vẹn', className: 'status-intact' }, modified: { label: 'Đã chỉnh sửa', className: 'status-modified' },
   deleted: { label: 'Bị xóa', className: 'status-deleted' }, added: { label: 'Mới thêm', className: 'status-added' },
   pending: { label: 'Chưa quét', className: 'status-pending' }
 };
-const viewTitles = { overview: 'Tổng quan', folders: 'Thư mục giám sát', files: 'Tập tin', alerts: 'Cảnh báo', history: 'Lịch sử hoạt động', settings: 'Cài đặt' };
+const viewTitles = { overview: 'Tổng quan', folders: 'Vị trí giám sát', files: 'Tập tin', alerts: 'Cảnh báo', history: 'Lịch sử hoạt động', settings: 'Cài đặt' };
 
 function make(tag, className, text) {
   const element = document.createElement(tag);
@@ -91,6 +92,9 @@ function setView(view) {
 }
 
 function updateCounts(dashboard) {
+  const empty = $('#empty-documents');
+  empty.hidden = !dashboard.emptyWordFiles;
+  empty.textContent = `Có ${dashboard.emptyWordFiles || 0} tệp Word 0 byte, không có nội dung để đối chiếu. Xem tệp →`;
   $('#stat-files').textContent = dashboard.files ?? 0;
   $('#stat-safe').textContent = dashboard.safe ?? 0;
   $('#stat-alerts').textContent = dashboard.alerts ?? 0;
@@ -107,16 +111,16 @@ function updateCounts(dashboard) {
 function makeFolderRow(folder, manager = false) {
   const row = make('div', 'folder-row'); row.dataset.openFolder = folder.id;
   if (folder.isPaused) row.classList.add('is-paused');
-  row.append(make('span', 'folder-icon', '▣'));
+  row.append(make('span', 'folder-icon', folder.isFile ? '▤' : '▣'));
   const details = make('div', 'folder-details');
   details.append(make('div', 'folder-name', pathName(folder.path)));
   const path = make('div', 'folder-path', folder.path); path.title = folder.path;
   details.append(path);
   const scanned = make('div', 'folder-scanned', `${folder.isPaused ? 'Đang tạm dừng · ' : ''}Quét gần nhất: ${folder.lastScannedAt ? formatDate(folder.lastScannedAt, true) : 'Chưa quét'}`);
   details.append(scanned); row.append(details);
-  row.append(make('span', 'folder-count', `${folder.fileCount} tập tin`));
+  row.append(make('span', 'folder-count', folder.isFile ? 'Tệp gốc' : `${folder.fileCount} tập tin`));
   const actions = make('div', 'folder-actions');
-  const scan = make('button', '', '↻'); scan.type = 'button'; scan.title = 'Quét thư mục'; scan.setAttribute('aria-label', `Quét ${pathName(folder.path)}`); scan.dataset.action = 'scan'; scan.dataset.id = folder.id; scan.disabled = folder.isPaused;
+  const scan = make('button', '', '↻'); scan.type = 'button'; scan.title = folder.isFile ? 'Quét tệp gốc' : 'Quét thư mục'; scan.setAttribute('aria-label', `Quét ${pathName(folder.path)}`); scan.dataset.action = 'scan'; scan.dataset.id = folder.id; scan.disabled = folder.isPaused;
   actions.append(scan);
   if (manager) {
     const pause = make('button', '', folder.isPaused ? '▶' : 'Ⅱ'); pause.type = 'button'; pause.title = folder.isPaused ? 'Tiếp tục giám sát' : 'Tạm dừng giám sát'; pause.setAttribute('aria-label', pause.title); pause.dataset.action = 'pause'; pause.dataset.id = folder.id; pause.dataset.paused = String(!folder.isPaused);
@@ -153,6 +157,11 @@ function activityItem(event, detailed = false) {
 }
 
 function renderHistory() {
+  const recent = state.events.filter(event =>
+    ['added', 'modified', 'deleted', 'renamed', 'restored', 'acknowledged', 'alert_dismissed', 'scan_error'].includes(event.kind)
+  ).slice(0, 5);
+  $('#overview-event-list').replaceChildren(...recent.map(event => activityItem(event)));
+  $('#overview-event-empty').hidden = recent.length > 0;
   if (!$('#history-list')) return;
   const query = $('#history-search').value.trim().toLocaleLowerCase('vi'); const kind = $('#history-filter').value;
   const rows = state.events.filter(event => {
@@ -178,9 +187,8 @@ function renderFiles() {
   const list = $('#files-list'); list.replaceChildren(...rows.map(file => {
     const row = make('div', 'file-row'); row.dataset.openFolder = file.folderId; row.dataset.openFile = file.path;
     const identity = make('div', 'file-identity'); identity.append(make('strong', '', pathName(file.path)));
-    const root = file.folderPath.replace(/[\\/]+$/, '');
-    const relative = file.path.toLocaleLowerCase().startsWith(root.toLocaleLowerCase()) ? file.path.slice(root.length).replace(/^[\\/]+/, '') : file.path;
-    const path = make('span', 'file-path', relative || pathName(file.path)); path.title = file.path; identity.append(path);
+    const path = make('span', 'file-path', file.path);
+    path.title = file.path; identity.append(path);
     const checked = make('span', 'file-checked', file.lastCheckedAt ? formatDate(file.lastCheckedAt, true) : 'Chưa quét');
     const hashCell = make('div', 'file-hash-cell'); const hashValue = file.hash || file.baselineHash || '';
     const hash = make('code', 'file-hash', hashValue || '—'); hash.title = hashValue || 'Chưa có mã băm'; hashCell.append(hash);
@@ -260,12 +268,16 @@ async function loadSettings() {
 async function refresh({ announce = true, notifyError = true } = {}) {
   try {
     const [dashboard, folders, events, settings, alerts] = await Promise.all([api('/api/dashboard'), api('/api/folders'), api('/api/events?limit=10000'), api('/api/settings'), api('/api/alerts')]);
+    const wordState = list => list.filter(a => a.kind === 'modified' && /\.docx$/i.test(a.path)).map(a => a.id + ':' + a.currentHash).join(',');
+    if (wordState(alerts) !== wordState(state.alerts)) document.dispatchEvent(new Event('word-alerts-changed'));
     state.folders = folders; state.events = events; state.settings = settings; state.alerts = alerts;
     updateCounts(dashboard); renderFolders(); renderHistory();
     renderNotifications();
     const newestId = events[0]?.id || 0;
+    if (newestId > state.latestEventId) document.dispatchEvent(new Event('fileguard-updated'));
     if (state.hasInitialData && announce && newestId > state.latestEventId) {
-      const alert = events.find(event => event.id > state.latestEventId && ['added', 'modified', 'deleted', 'renamed'].includes(event.kind));
+      const alert = events.find(event => event.id > state.latestEventId && ['added', 'modified', 'deleted', 'renamed'].includes(event.kind)
+        && !(event.kind === 'added' && events.some(e => e.id > event.id && e.kind === 'acknowledged' && e.folderId === event.folderId && e.path === event.path)));
       if (alert) showToast(`Phát hiện ${eventMeta[alert.kind].label.toLocaleLowerCase('vi')}: ${pathName(alert.path)}`, 'warning');
     }
     state.latestEventId = Math.max(state.latestEventId, newestId); state.hasInitialData = true; state.refreshError = '';
@@ -279,7 +291,18 @@ async function refresh({ announce = true, notifyError = true } = {}) {
   }
 }
 
-function openAddFolder() {
+function openAddFolder(mode) {
+  const isFile = mode === 'file';
+  const panel = $('#folder-add-panel');
+  if (panel.dataset.mode !== (isFile ? 'file' : 'folder')) $('#folder-path').value = '';
+  panel.dataset.mode = isFile ? 'file' : 'folder';
+  $('.add-panel-title strong', panel).textContent = isFile ? 'Giám sát tệp gốc' : 'Giám sát thư mục có sẵn';
+  $('.add-panel-title span', panel).textContent = isFile ? 'Chọn tệp bạn sẽ sửa. FileGuard chỉ theo dõi tệp này tại đường dẫn đã chọn.' : 'FileGuard sẽ quét tập tin và tạo mã băm SHA-256 ban đầu.';
+  $('.folder-options', panel).hidden = isFile;
+  $('.sr-only', panel).textContent = isFile ? 'Đường dẫn tệp gốc' : 'Đường dẫn thư mục';
+  $('#folder-path').placeholder = isFile ? 'Dán đường dẫn đầy đủ của tệp gốc' : 'Nhập đường dẫn thư mục';
+  $('#browse-folder').textContent = isFile ? 'Chọn tệp…' : 'Chọn thư mục…';
+  $('.form-hint', panel).textContent = isFile ? 'Bản hiện tại sẽ làm mốc. Sau khi bắt đầu giám sát, hãy sửa và lưu tệp ở cùng vị trí.' : 'Tập tin được xử lý cục bộ, không tải lên mạng.';
   setView('folders'); $('#folder-add-panel').hidden = false;
   $('#folder-include-subdirectories').checked = state.settings?.includeSubdirectories ?? true;
   $('#folder-ignore-temporary').checked = true;
@@ -306,21 +329,25 @@ async function browseFolder() {
   const button = $('#browse-folder');
   try {
     await withLoading(button, 'Đang mở…', async () => {
-      const result = await api('/api/browse-folder', { method: 'POST' });
+      const isFile = $('#folder-add-panel').dataset.mode === 'file';
+      const result = await api('/api/browse-folder' + (isFile ? '?file=true' : ''), { method: 'POST' });
       if (result?.path) $('#folder-path').value = result.path;
-      if (!result?.path && !result?.cancelled) showToast('Chưa chọn thư mục.', 'warning');
+      if (!result?.path && !result?.cancelled) showToast('Hãy dán đường dẫn vào ô nhập.', 'warning');
       $('#folder-path').focus();
     });
   } catch (error) { showRequestError(error); }
 }
 async function addFolder() {
   const path = $('#folder-path').value.trim();
-  if (!path) { showToast('Nhập đường dẫn hoặc chọn thư mục cần giám sát.', 'error'); $('#folder-path').focus(); return; }
+  const isFile = $('#folder-add-panel').dataset.mode === 'file';
+  if (!path) { showToast('Chọn hoặc nhập đường dẫn cần giám sát.', 'error'); $('#folder-path').focus(); return; }
   try {
     await withLoading($('#add-folder'), 'Đang tạo baseline…', async () => {
-      await api('/api/folders', { method: 'POST', body: JSON.stringify({ path, includeSubdirectories: $('#folder-include-subdirectories').checked, ignoreTemporary: $('#folder-ignore-temporary').checked }) });
+      await api('/api/folders', { method: 'POST', body: JSON.stringify({ path, isFile, includeSubdirectories: $('#folder-include-subdirectories').checked, ignoreTemporary: isFile || $('#folder-ignore-temporary').checked }) });
       $('#folder-path').value = ''; $('#folder-add-panel').hidden = true; $('#common-folders').hidden = true;
-      await refresh({ announce: false, notifyError: false }); showToast('Đã quét và lưu mốc SHA-256 vào SQLite.');
+      await refresh({ announce: false, notifyError: false });
+      if (!state.settings?.realTimeMonitoring) showToast('Đã lưu mốc. Hãy bật giám sát thời gian thực trong Cài đặt hoặc quét thủ công.', 'warning');
+      else showToast(isFile ? 'Đã lưu mốc. FileGuard đang theo dõi tệp gốc.' : 'Đã quét và lưu mốc SHA-256 vào SQLite.');
     });
   } catch (error) { showRequestError(error); }
 }
@@ -344,7 +371,7 @@ async function scanFolder(id, button) {
       await api(`/api/folders/${id}/scan`, { method: 'POST' });
       await refresh({ announce: false, notifyError: false });
       const changed = state.events.some(event => event.id > previousId && event.folderId === Number(id) && ['added', 'modified', 'deleted', 'renamed'].includes(event.kind));
-      showToast(changed ? 'Đã quét xong và phát hiện thay đổi.' : 'Đã quét xong thư mục.', changed ? 'warning' : 'success');
+      showToast(changed ? 'Đã quét xong và phát hiện thay đổi.' : 'Đã quét xong.', changed ? 'warning' : 'success');
     });
   } catch (error) { showRequestError(error); }
 }
@@ -465,6 +492,12 @@ async function runQuickSearch(query) {
 }
 
 function bindEvents() {
+  $('#watch-original').addEventListener('click', () => openAddFolder('file'));
+  $('#file-status-filter').add(new Option('Tệp Word rỗng', 'empty'));
+  $('#empty-documents').addEventListener('click', () => {
+    $('#file-folder-filter').value = 'all'; $('#file-search').value = '';
+    $('#file-status-filter').value = 'empty'; setView('files');
+  });
   $('.brand').addEventListener('click', event => { event.preventDefault(); setView('overview'); });
   $$('.nav-item').forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
   $$('[data-open-view]').forEach(button => button.addEventListener('click', () => setView(button.dataset.openView)));
@@ -508,7 +541,7 @@ function bindEvents() {
 function initializeDate() {
   $('#today').textContent = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()).toLocaleUpperCase('vi-VN');
   const fileHead = $('#view-files .files-table-head');
-  fileHead.replaceChildren(...['TẬP TIN / ĐƯỜNG DẪN TƯƠNG ĐỐI', 'SHA-256', 'TRẠNG THÁI', 'DUNG LƯỢNG', 'KIỂM TRA GẦN NHẤT'].map(label => make('span', '', label)));
+  fileHead.replaceChildren(...['TẬP TIN / ĐƯỜNG DẪN GỐC', 'SHA-256', 'TRẠNG THÁI', 'DUNG LƯỢNG', 'KIỂM TRA GẦN NHẤT'].map(label => make('span', '', label)));
   const historyFilter = $('#history-filter');
   $('#alert-filter').add(new Option('Đổi tên', 'renamed'));
   for (const [value, label] of [['manual_scan', 'Quét thủ công'], ['automatic_scan', 'Quét tự động'], ['startup_scan', 'Quét khi khởi động'], ['realtime_scan', 'Quét theo sự kiện'], ['settings_scan', 'Quét sau khi đổi ngoại lệ'], ['folder_added', 'Thêm thư mục'], ['folder_removed', 'Gỡ thư mục'], ['folder_paused', 'Tạm dừng thư mục'], ['folder_resumed', 'Tiếp tục thư mục'], ['acknowledged', 'Chấp nhận thay đổi'], ['alert_dismissed', 'Đóng cảnh báo'], ['settings_saved', 'Lưu cài đặt'], ['database_backup', 'Sao lưu database'], ['scan_error', 'Lỗi quét']]) historyFilter.add(new Option(label, value));
