@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="FileGuard" />
+    <InternalsVisibleTo Include="FileGuard.ProtectionTests" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
   </ItemGroup>

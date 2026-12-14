@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace FileGuard;
 
-public sealed class FileGuardStore
+public sealed partial class FileGuardStore
 {
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -84,6 +84,15 @@ public sealed class FileGuardStore
               key TEXT PRIMARY KEY,
               value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS locked_baselines(
+              folder_id INTEGER NOT NULL,
+              locked_hash TEXT NOT NULL,
+              original_hash TEXT NOT NULL,
+              original_size INTEGER NOT NULL,
+              original_modified TEXT NOT NULL,
+              protected_snapshot BLOB NULL,
+              PRIMARY KEY(folder_id,locked_hash)
+            );
             CREATE INDEX IF NOT EXISTS ix_events_occurred ON events(id DESC);
             CREATE INDEX IF NOT EXISTS ix_alerts_open ON alerts(resolved_at,acknowledged_at,occurred_at);
             CREATE INDEX IF NOT EXISTS ix_observed_folder ON observed_files(folder_id,status);
@@ -94,6 +103,7 @@ public sealed class FileGuardStore
             INSERT OR IGNORE INTO settings(key,value) VALUES('ignored_extensions','.tmp,.log');
             """;
         await command.ExecuteNonQueryAsync();
+        await EnsureColumnAsync(connection, "locked_baselines", "protected_snapshot", "BLOB NULL");
         await EnsureColumnAsync(connection, "folders", "last_scanned_at", "TEXT NULL");
         await EnsureColumnAsync(connection, "folders", "include_subdirectories", "INTEGER NOT NULL DEFAULT 1");
         await EnsureColumnAsync(connection, "folders", "scan_error", "TEXT NULL");
@@ -197,7 +207,7 @@ public sealed class FileGuardStore
             var getPath = connection.CreateCommand(); getPath.Transaction = transaction; getPath.CommandText = "SELECT path FROM folders WHERE id=$id"; getPath.Parameters.AddWithValue("$id", id);
             var removedPath = await getPath.ExecuteScalarAsync() as string;
             if (removedPath is null) return false;
-            foreach (var table in new[] { "files", "observed_files", "alerts" })
+            foreach (var table in new[] { "files", "observed_files", "alerts", "locked_baselines" })
             {
                 var delete = connection.CreateCommand(); delete.Transaction = transaction; delete.CommandText = $"DELETE FROM {table} WHERE folder_id=$id"; delete.Parameters.AddWithValue("$id", id); await delete.ExecuteNonQueryAsync();
             }

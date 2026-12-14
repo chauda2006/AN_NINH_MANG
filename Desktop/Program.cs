@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using System.IO.Pipes;
 using System.Net;
 
 namespace FileGuard.Desktop;
@@ -9,21 +12,34 @@ namespace FileGuard.Desktop;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        var selected = args.Length == 1 && FileProtection.IsLocked(args[0]) && Path.IsPathFullyQualified(args[0]) ? args[0] : null;
         using var activate = new EventWaitHandle(false, EventResetMode.AutoReset,
             @"Local\FileGuard.Desktop.Activate", out var first);
-        if (!first) { activate.Set(); return; }
         try
         {
+            if (!first)
+            {
+                activate.Set();
+                if (selected != null)
+                {
+                    using var pipe = new NamedPipeClientStream(".", MainWindow.PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+                    pipe.Connect(4000);
+                    using var writer = new StreamWriter(pipe);
+                    writer.WriteLine(selected);
+                }
+                return;
+            }
+            if (args.Length == 0) ExplorerAssociation.Register();
             var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileGuard");
             var directory = AppContext.BaseDirectory;
             // The project copy can keep using existing absolute paths in the database.
             var workspace = File.Exists(Path.Combine(directory, "AN_NINH_MANG.csproj"))
                 ? directory : Path.Combine(local, "Workspace");
             Directory.CreateDirectory(workspace);
-            using var window = new MainWindow(workspace, Path.Combine(local, "WebView2"), activate);
+            using var window = new MainWindow(workspace, Path.Combine(local, "WebView2"), activate, selected);
             Application.Run(window);
         }
         catch (Exception error) { ShowError(error); }
@@ -38,6 +54,10 @@ internal static class Program
 
 internal sealed class MainWindow : Form
 {
+    internal static readonly string PipeName = "FileGuard.Open." + System.Diagnostics.Process.GetCurrentProcess().SessionId;
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly string? _selected;
+    private bool _promptOpen;
     private readonly WebView2 _view = new() { Dock = DockStyle.Fill, Visible = false, AllowExternalDrop = false };
     private readonly System.Windows.Forms.Timer _activation = new() { Interval = 350 };
     private readonly string _workspace;
@@ -52,10 +72,11 @@ internal sealed class MainWindow : Form
     private DesktopBridge? _bridge;
     private bool _loading = true, _closing;
 
-    public MainWindow(string workspace, string profile, EventWaitHandle activate)
+    public MainWindow(string workspace, string profile, EventWaitHandle activate, string? selected)
     {
         _workspace = workspace;
         _profile = profile;
+        _selected = selected;
         Text = "FileGuard";
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         StartPosition = FormStartPosition.CenterScreen;
@@ -85,6 +106,20 @@ internal sealed class MainWindow : Form
                 // Use the ASP.NET Core pipeline in memory. No listening socket or port.
                 builder.WebHost.UseTestServer();
                 var app = await FileGuardHost.CreateAsync(builder, serveStaticFiles: false);
+                // Only this private desktop host can request an interactive password prompt.
+                // Passwords are never submitted to the API or the web view.
+                app.MapPost("/api/protection/prompt", async (PromptRequest request, FileGuardStore store) =>
+                {
+                    if (request.FolderId is int id)
+                    {
+                        var file = (await store.FilesAsync(id)).FirstOrDefault(f => f.Path == request.Path);
+                        if (file == null || file.Hash != request.Hash || file.Status is "deleted" or "pending" || file.PreviousPath != null)
+                            return Results.Conflict(new { error = "Hãy quét lại và xác nhận đúng vị trí tệp trước khi tiếp tục." });
+                    }
+                    else if (request.Path != null) return Results.BadRequest();
+                    var result = await InvokeAsync(() => Prompt(request.Path, request.FolderId, request.Hash));
+                    return Results.Ok(new { changed = result });
+                });
                 await app.StartAsync();
                 return app;
             });
@@ -110,6 +145,8 @@ internal sealed class MainWindow : Form
                 else _view.Focus();
             };
             core.Navigate(DesktopBridge.Origin);
+            _ = ReceiveOpenRequestsAsync(_lifetime.Token);
+            if (_selected != null) BeginInvoke(() => OpenProtectedFile(_selected));
         }
         catch (Exception error) { Program.ShowError(error); _closing = true; }
         finally
@@ -117,6 +154,54 @@ internal sealed class MainWindow : Form
             _loading = false;
             if (_closing) Close();
         }
+    }
+
+    private sealed record PromptRequest(int? FolderId, string? Path, string? Hash);
+
+    private bool Prompt(string? path, int? folderId, string? hash)
+    {
+        if (_promptOpen || _closing || _app == null) return false;
+        _promptOpen = true;
+        try
+        {
+            if (path == null)
+            {
+                using var picker = new OpenFileDialog { Filter = "Tệp FileGuard (*.fguard)|*.fguard", CheckFileExists = true };
+                if (picker.ShowDialog(this) != DialogResult.OK || !FileProtection.IsLocked(picker.FileName)) return false;
+                path = picker.FileName;
+            }
+            using var dialog = new PasswordDialog(path, _app.Services.GetRequiredService<FolderMonitor>(), folderId, hash);
+            return dialog.ShowDialog(this) == DialogResult.OK;
+        }
+        finally { _promptOpen = false; }
+    }
+
+    private void OpenProtectedFile(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || !FileProtection.IsLocked(path) || _closing) return;
+        if (Prompt(path, null, null))
+        {
+            _view.CoreWebView2.Reload();
+            MessageBox.Show(this, "Đã khôi phục tệp tại\n" + FileProtection.Destination(path), "FileGuard");
+        }
+    }
+
+    private async Task ReceiveOpenRequestsAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.In, 1,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await pipe.WaitForConnectionAsync(token);
+                using var reader = new StreamReader(pipe);
+                if (await reader.ReadLineAsync(token) is { Length: > 0 and <= 32768 } path)
+                    OpenProtectedFile(path);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (IOException) { /* The in-app file picker remains available. */ }
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -130,6 +215,8 @@ internal sealed class MainWindow : Form
     {
         if (disposing && _app != null)
         {
+            _lifetime.Cancel();
+            _lifetime.Dispose();
             _activation.Dispose();
             _view.Dispose();
             _bridge?.Dispose();

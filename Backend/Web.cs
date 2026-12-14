@@ -56,16 +56,17 @@ public static class Web
             var file = files.FirstOrDefault(f => f.Path == path || f.PreviousPath == path)
                 ?? (await store.FolderAsync(folderId) is { IsFile: true } ? files.SingleOrDefault() : null);
             if (file is null) return Results.NotFound(new { error = "Tập tin không còn được giám sát." });
-            var lines = file.Status == "deleted" ? null : WordDiff.Load(store.DataPath, file.Hash);
-            var before = WordDiff.Load(store.DataPath, file.BaselineHash);
+            var lines = file.Status == "deleted" || file.IsLocked ? null : WordDiff.Load(store.DataPath, file.Hash);
+            var before = file.IsLocked ? null : WordDiff.Load(store.DataPath, file.BaselineHash);
             var changes = file.Hash != file.BaselineHash && before is not null && lines is not null ? WordDiff.Compare(before, lines) : null;
-            return Results.Ok(new { file.Path, file.PreviousPath, file.Status, file.ModifiedAt, file.Hash, file.BaselineHash, savedBy = file.Status == "deleted" ? null : WordDiff.SavedBy(file.Path), lines, changes });
+            return Results.Ok(new { file.Path, file.PreviousPath, file.Status, file.IsLocked, file.ModifiedAt, file.Hash, file.BaselineHash, savedBy = file.Status == "deleted" || file.IsLocked ? null : WordDiff.SavedBy(file.Path), lines, changes });
         });
 
         app.MapGet("/api/preview", async (int folderId, string path, bool? raw) =>
         {
             var file = (await store.FilesAsync(folderId)).FirstOrDefault(f => f.Path == path);
             if (file is null || !File.Exists(file.Path)) return Results.NotFound(new { error = "Tập tin không còn tồn tại." });
+            if (file.IsLocked) return Results.BadRequest(new { error = "Hãy mở khóa trước khi xem nội dung." });
             var media = Preview.MediaType(file.Path);
             if (raw == true)
                 return media is null ? Results.NotFound() : Results.File(new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), media);

@@ -1,8 +1,7 @@
 /* Chữ FileGuard thay cho logo */
 .brand-mark{display:none!important}
-.brand-copy strong, .gx-head h1{font-family:'Playfair Display',Georgia,serif!important;font-style:italic;font-weight:800!important;letter-spacing:.5px!important}
+.brand-copy strong{font-family:'Playfair Display',Georgia,serif!important;font-style:italic;font-weight:800!important;letter-spacing:.5px!important}
 .brand-copy strong{font-size:31px!important;line-height:1.2}
-.gx-head h1{font-size:42px!important}
 .brand-copy em{color:#e3da72;font-style:italic}
 @media(max-width:760px){.brand-copy{display:none}}
 

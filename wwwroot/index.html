@@ -10,10 +10,79 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap&subset=vietnamese" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css?v=4">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,800&display=swap">
-  <link rel="stylesheet" href="/theme.css?v=5">
-  <script src="/theme.js?v=4"></script>
+  <link rel="stylesheet" href="/theme.css?v=6">
+  <link rel="stylesheet" href="/auth.css?v=1">
+  <script src="/theme.js?v=5"></script>
 </head>
-<body>
+<body class="auth-pending">
+  <main id="auth" hidden aria-labelledby="auth-title">
+    <div class="auth-landscape">
+      <canvas aria-hidden="true"></canvas>
+      <div class="auth-brand">
+        <svg viewBox="0 0 48 54" aria-hidden="true"><path fill="currentColor" d="M24 1 46 9v15q0 19-22 29Q2 43 2 24V9Z"/><path fill="#ecf1b2" d="m24 9-8 13h4l-7 9h4l-6 6h11v6h4v-6h11l-6-6h4l-7-9h4Z"/></svg>
+        <span>File<em>Guard</em></span>
+      </div>
+      <div class="auth-caption">
+        <h2>Bảo vệ từng tệp tin.</h2>
+        <p>Theo dõi thay đổi, nhận cảnh báo và khóa những tài liệu quan trọng bằng mật khẩu.</p>
+      </div>
+    </div>
+    <div class="auth-panel">
+      <button id="auth-theme" type="button" aria-label="Đổi giao diện">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="moon" d="M20.5 14.4A9 9 0 0 1 9.6 3.5a9 9 0 1 0 10.9 10.9Z"/>
+          <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+        </svg>
+      </button>
+      <form id="auth-form" method="post" novalidate>
+        <h1 id="auth-title">Đăng nhập</h1>
+        <p id="auth-intro">Chào mừng bạn trở lại FileGuard.</p>
+        <div class="auth-field">
+          <label for="auth-name">Tên đăng nhập</label>
+          <div class="auth-control">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21v-1a7.5 6 0 0 1 15 0v1"/></svg>
+            <input id="auth-name" autocomplete="username" spellcheck="false" autocapitalize="off" required placeholder="Nhập tên đăng nhập">
+          </div>
+        </div>
+        <div class="auth-field">
+          <label for="auth-password">Mật khẩu</label>
+          <div class="auth-control">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><g id="auth-lock"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></g></svg>
+            <input id="auth-password" type="password" autocomplete="current-password" required placeholder="Nhập mật khẩu">
+            <button type="button" class="auth-reveal" aria-label="Hiện mật khẩu" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><g id="auth-eye"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></g><path class="slash" d="m3 3 18 18"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="auth-field" id="auth-repeat-field" hidden>
+          <label for="auth-repeat">Xác nhận mật khẩu</label>
+          <div class="auth-control">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#auth-lock"/></svg>
+            <input id="auth-repeat" type="password" autocomplete="new-password" disabled placeholder="Nhập lại mật khẩu">
+            <button type="button" class="auth-reveal" aria-label="Hiện mật khẩu xác nhận" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#auth-eye"/><path class="slash" d="m3 3 18 18"/></svg>
+            </button>
+          </div>
+        </div>
+        <p id="auth-caps" role="status" hidden>Caps Lock đang bật.</p>
+        <div id="auth-options">
+          <label><input type="checkbox" id="auth-remember">Ghi nhớ tên đăng nhập</label>
+          <button type="button" class="auth-link" id="auth-help">Cần trợ giúp?</button>
+        </div>
+        <p id="auth-error" role="alert"></p>
+        <button id="auth-submit" type="submit"><span>Đăng nhập</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <p class="auth-switch"><span>Chưa có tài khoản?</span> <button type="button" class="auth-link" id="auth-switch">Đăng ký</button></p>
+      </form>
+      <p class="auth-local"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v6q0 6-9 10-9-4-9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg>Tài khoản được lưu trên máy này</p>
+    </div>
+    <dialog id="auth-guide" aria-labelledby="auth-guide-title">
+      <h2 id="auth-guide-title">Trợ giúp đăng nhập</h2>
+      <p>Dùng tài khoản đã tạo trong FileGuard trên máy này. Mật khẩu đăng nhập và mật khẩu khóa từng tệp là hai mật khẩu riêng.</p>
+      <p>Nếu nhập sai, hãy kiểm tra Caps Lock và bộ gõ tiếng Việt. Sau 5 lần sai liên tiếp, hãy đợi 1 phút rồi thử lại.</p>
+      <p>FileGuard chưa hỗ trợ đặt lại mật khẩu. Tạo tài khoản mới không giúp mở khóa tệp đã mã hóa.</p>
+      <form method="dialog"><button class="auth-link">Đóng</button></form>
+    </dialog>
+  </main>
   <aside class="sidebar" aria-label="Điều hướng chính">
     <a class="brand" href="#overview" aria-label="FileGuard, tổng quan">
       <span class="brand-mark" aria-hidden="true">
@@ -153,7 +222,8 @@
   </main>
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   <div class="modal-backdrop" id="confirm-modal" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><span class="dialog-icon">!</span><h2 id="confirm-title">Xác nhận thao tác</h2><p id="confirm-message"></p><div class="dialog-actions"><button class="button button-secondary" id="confirm-cancel">Hủy</button><button class="button button-danger" id="confirm-accept">Xác nhận</button></div></section></div>
-  <script src="/app.js?v=11"></script>
-<script src="extra.js?v=16" defer></script>
+  <script src="/app.js?v=13"></script>
+  <script src="/auth.js?v=1"></script>
+  <script src="/extra.js?v=18" defer></script>
 </body>
 </html>

@@ -380,6 +380,18 @@ h1 { margin: 6px 0 4px; color: #1A261B; font-size: 28px; font-weight: 750; lette
 .files-table-head,.file-row { grid-template-columns: minmax(150px,1.1fr) minmax(200px,1.35fr) minmax(95px,.65fr) 82px minmax(128px,.8fr); }
 .file-hash-cell { min-width: 0; display: flex; align-items: center; gap: 6px; }
 .file-hash-cell .file-hash { flex: 1; min-width: 0; }
+.file-hash-cell .file-protection {
+  flex: none; padding: 4px 8px; min-height: 29px; border: 1px solid var(--forest);
+  background: var(--surface); color: var(--ink); border-radius: 6px; white-space: nowrap;
+  cursor: pointer; font: 600 12px var(--font-ui);
+}
+.file-hash-cell .file-protection:hover, .file-hash-cell .file-protection:focus-visible {
+  background: var(--forest); color: white;
+}
+@media (max-width: 1100px) {
+  .file-hash-cell { flex-wrap: wrap; }
+  .file-hash-cell .file-hash { flex-basis: 100%; }
+}
 .copy-hash { height: 25px; flex: none; padding: 0 6px; border: 1px solid #E7E0C4; border-radius: 6px; background: #fff; color: #407F3E; font: 9px IBM Plex Sans,sans-serif; cursor: pointer; transition: var(--ease-ui); }
 .copy-hash:hover { border-color: #E7E0C4; background: #E7E0C4; }
 .file-checked { overflow: hidden; color: #407F3E; font-size: 10px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }

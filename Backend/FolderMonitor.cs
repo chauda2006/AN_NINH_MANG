@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 namespace FileGuard;
 
-public sealed class FolderMonitor : BackgroundService
+public sealed partial class FolderMonitor : BackgroundService
 {
     private readonly FileGuardStore _store;
     private readonly ConcurrentDictionary<int, FileSystemWatcher> _watchers = new();
@@ -245,6 +245,7 @@ public sealed class FolderMonitor : BackgroundService
             var ignoredExtensions = new HashSet<string>(_ignoredExtensions, StringComparer.OrdinalIgnoreCase);
             if (ignoreTemporary) ignoredExtensions.UnionWith(new[] { ".tmp", ".temp", ".bak", ".swp", ".part" });
             ignoredExtensions.UnionWith(new[] { ".suo", ".wsuo" }); // file trạng thái của Visual Studio
+            ignoredExtensions.Remove(FileProtection.Suffix);
             var files = new List<FileRow>();
             var unreadable = 0;
             var known = await _store.FilesAsync(id);
@@ -263,7 +264,7 @@ public sealed class FolderMonitor : BackgroundService
             IEnumerable<string> paths = folder.IsFile ? [candidate] : Directory.EnumerateFiles(root, "*", search);
             foreach (var path in paths)
             {
-                if (Path.GetFileName(path).StartsWith("~$") || IsFileGuardDatabase(path) || ignoredExtensions.Contains(Path.GetExtension(path)))
+                if (Path.GetFileName(path).StartsWith("~$") || Path.GetFileName(path).StartsWith(".fileguard-stage-", StringComparison.OrdinalIgnoreCase) || IsFileGuardDatabase(path) || ignoredExtensions.Contains(Path.GetExtension(path)))
                 {
                     if (folder.IsFile) throw new InvalidOperationException("Tệp này thuộc danh sách bỏ qua. Hãy kiểm tra Cài đặt.");
                     continue;

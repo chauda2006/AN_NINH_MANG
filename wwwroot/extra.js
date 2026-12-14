@@ -1,21 +1,10 @@
 (async () => {
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const style = el('style', '', `
-    .gx-login{position:fixed;inset:0;z-index:9999;overflow:auto;display:grid;place-items:center;padding:24px;background:var(--canvas);color:var(--ink)}
-    .gx-card{width:100%;max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-hover)}
-    .gx-head{background:var(--forest);color:#fff;padding:28px 32px;display:grid;justify-items:center;gap:8px;text-align:center}
-    .gx-head h1{margin:0;color:#fff;font:700 30px/1.2 var(--font-heading)}.gx-head p{margin:0;color:var(--emerald-soft)}
-    .gx-body{display:grid;gap:14px;padding:28px 32px}
-    .gx-body input,.gx-body button{width:100%;min-height:48px;padding:10px 14px;font:16px var(--font-ui);border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
-    .gx-body button{cursor:pointer;font-weight:600}
-    .gx-body .gx-main{background:var(--forest);border-color:var(--forest-deep);color:#fff}
-    .gx-body input:focus-visible,.gx-body button:focus-visible{outline:3px solid var(--emerald);outline-offset:2px}
-    .gx-note{margin:0;min-height:24px;text-align:center;color:#a3383a}
     #overview-add-folder,#show-add-folder,[data-trigger-add]{display:none!important}
     .brand-mark{display:none!important}
     .brand{justify-content:center}.brand-copy{text-align:center}
-    .brand-copy>:first-child,.gx-head h1.gx-word{font:800 34px/1.1 var(--font-heading);letter-spacing:-1.5px;text-shadow:0 2px 0 rgb(0 0 0 / 22%)}
-    .gx-head h1.gx-word{font-size:44px}.gx-word span{color:#dcd66b}
+    .brand-copy>:first-child{font:800 34px/1.1 var(--font-heading);letter-spacing:-1.5px;text-shadow:0 2px 0 rgb(0 0 0 / 22%)}
     .gx-bar{display:flex;gap:8px}
     .topbar .system-status,.topbar .user-avatar{display:none}
     @media(max-width:1000px){.topbar .quick-search-wrap,.breadcrumbs{display:none}}
@@ -24,7 +13,6 @@
     .gx-pop{position:fixed;right:16px;top:66px;z-index:901;width:min(380px,calc(100vw - 32px));max-height:65vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-hover);padding:8px 0;font:14px var(--font-ui)}
     .gx-pop>button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;padding:11px 20px;font:inherit;cursor:pointer}
     .gx-pop>button:hover{background:var(--canvas)}
-    .gx-doc{padding:8px 16px;overflow-wrap:anywhere}.gx-doc p{margin:4px 0;padding:4px 8px;white-space:pre-wrap}
     [data-open-folder]{cursor:pointer}
     .gx-view{position:fixed;inset:5vh 0 auto;margin:auto;z-index:950;width:min(760px,calc(100vw - 32px));max-height:90vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 0 0 100vmax #0006;padding:20px;font:14px var(--font-ui);overflow-wrap:anywhere}
     .gx-view button{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:6px 0;cursor:pointer;font:inherit;color:inherit}
@@ -44,39 +32,23 @@
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || (r.status === 404 ? 'Server đang chạy bản cũ. Tắt app rồi chạy lại.' : `Lỗi ${r.status}`));
     return r;
   };
-  const json = body => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const me = await (await fetch('/api/auth/me')).json();
+  let me;
+  try { me = await api('/api/auth/me'); }
+  catch { return showAuth('Không kiểm tra được phiên đăng nhập. Hãy thử đăng nhập lại.'); }
+  if (!me.name) return showAuth();
+  document.querySelector('#auth').remove();
+  document.body.classList.remove('auth-pending');
+  startDashboard();
 
-  if (!me.name) {
-    const screen = el('div', 'gx-login'), name = el('input'), password = el('input'), note = el('p');
-    name.placeholder = 'Tên đăng nhập'; name.autocomplete = 'username';
-    password.placeholder = 'Mật khẩu (từ 8 ký tự)'; password.type = 'password'; password.autocomplete = 'current-password';
-    const submit = async action => {
-      try { await send(`/api/auth/${action}`, json({ name: name.value, password: password.value })); location.reload(); }
-      catch (error) { note.textContent = error.message; }
-    };
-    const login = el('button', '', 'Đăng nhập'), register = el('button', '', 'Đăng ký');
-    login.onclick = () => submit('login'); register.onclick = () => submit('register');
-    password.onkeydown = e => { if (e.key === 'Enter') submit('login'); };
-    const card = el('div', 'gx-card'), head = el('div', 'gx-head'), body = el('div', 'gx-body');
-    const word = el('h1', 'gx-word', 'File'); word.append(el('span', '', 'Guard'));
-    head.append(word, el('p', '', 'Giám sát toàn vẹn tập tin'));
-    login.className = 'gx-main'; note.className = 'gx-note'; note.setAttribute('role', 'alert');
-    body.append(name, password, login, register, note);
-    card.append(head, body); screen.append(card);
-    document.body.append(screen);
-    return;
-  }
-
-  let pop = null, open = '';
-  const close = () => { pop?.remove(); pop = null; open = ''; };
-  const show = name => { const same = open === name; close(); if (same) return null; open = name; pop = el('div', 'gx-pop'); document.body.append(pop); return pop; };
+  let menu = null;
+  const close = () => { menu?.remove(); menu = null; };
   const item = (parent, label, action) => { const b = el('button', '', label); b.onclick = action; parent.append(b); };
 
   const fail = error => showRequestError(error);
   const label = { intact: 'Nguyên vẹn', modified: 'ĐÃ BỊ SỬA', added: 'Mới thêm', deleted: 'Không tìm thấy ở vị trí cũ', pending: 'Chưa quét', empty: 'Tệp Word rỗng (0 byte)', renamed: 'Tệp đã đổi tên', moved: 'Tệp đã di chuyển' };
   let view = null, viewRequest = 0;
   const closeView = () => { viewRequest++; view?.remove(); view = null; };
+  document.addEventListener('protection-changed', () => { closeView(); close(); });
   const openView = title => {
     view?.remove(); view = el('div', 'gx-view'); view.setAttribute('role', 'dialog');
     const tools = el('div', 'gx-tools'); item(tools, 'Đóng', closeView); view.append(tools, el('h2', '', title)); document.body.append(view); return view;
@@ -91,6 +63,9 @@
     box.dataset.signature = signature;
     box.refresh = () => showFile(folderId, path, box);
     const tools = box.querySelector('.gx-tools'); item(tools, 'Danh sách tập tin', () => showFolder(folderId)); tools.prepend(tools.lastChild);
+    const lock = protectionButton({ ...d, folderId });
+    if (lock) tools.insertBefore(lock, tools.lastChild);
+    if (d.isLocked) box.append(el('p', 'gx-new', '🔒 Chọn Mở khóa và nhập mật khẩu trước khi mở tài liệu. Nếu nhấp đúp lại hiện Word hoặc Excel, hãy nhấp phải tệp .fguard trong File Explorer → Open with → Choose another app → FileGuard → Always.'));
     if (d.status === 'empty') box.append(el('p', 'gx-old', 'Tệp này có 0 byte. Không có nội dung Word để đối chiếu.'));
     if (d.previousPath) {
       box.append(el('p', 'gx-old', 'Vị trí cũ · ' + d.previousPath), el('p', 'gx-new', 'Vị trí mới · ' + path));
@@ -111,7 +86,7 @@
         if (c.after != null) box.append(el('p', 'gx-new', `Sau: ${c.after}`));
       }
     }
-    if (d.status !== 'deleted' && d.status !== 'empty') {
+    if (!d.isLocked && d.status !== 'deleted' && d.status !== 'empty') {
       const url = `/api/preview?folderId=${folderId}&path=${encodeURIComponent(path)}`;
       const p = await (await send(url)).json();
       box.append(el('h3', '', 'Nội dung file'));
@@ -186,37 +161,17 @@
 
   const bar = el('div', 'gx-bar');
   item(bar, '+ Giám sát', () => {
-    const menu = show('new'); if (!menu) return;
+    if (menu) return close();
+    menu = el('div', 'gx-pop');
+    document.body.append(menu);
 
     menu.append(el('div', 'gx-title', 'Chọn vị trí gốc'));
     item(menu, 'Giám sát tệp gốc', () => { close(); openAddFolder('file'); });
     item(menu, 'Giám sát thư mục có sẵn', () => { close(); openAddFolder('folder'); });
-  });
-  let wordRequest = 0;
-  const loadWordChanges = async panel => {
-    const request = ++wordRequest;
-    const docs = await (await send('/api/word-changes')).json();
-    if (panel !== pop || request !== wordRequest) return;
-    panel.replaceChildren();
-    if (!docs.length) panel.append(el('div', 'gx-doc', 'Chưa có cảnh báo sửa tệp .docx. Hãy chọn Giám sát tệp gốc trước khi sửa và lưu tài liệu.'));
-    for (const doc of docs) {
-      const box = el('div', 'gx-doc'); box.append(el('strong', '', doc.path));
-      if (!doc.changes) box.append(el('p', '', 'Không có bản chữ để so sánh.'));
-      else if (!doc.changes.length) box.append(el('p', '', 'Chữ không đổi, khác ở định dạng, ảnh hoặc dữ liệu trong file.'));
-      for (const c of doc.changes || []) {
-        box.append(el('h4', '', c.where));
-        if (c.before != null) box.append(el('p', 'gx-old', `Trước: ${c.before}`));
-        if (c.after != null) box.append(el('p', 'gx-new', `Sau: ${c.after}`));
-      }
-      panel.append(box);
+    if (desktopProtection) {
+      menu.append(el('hr'), el('div', 'gx-title', 'Bảo mật'));
+      item(menu, '🔒 Mở tệp .fguard…', () => { close(); promptProtection(); });
     }
-  };
-  item(bar, 'Thay đổi Word', () => {
-    const panel = show('word');
-    if (panel) loadWordChanges(panel).catch(fail);
-  });
-  document.addEventListener('word-alerts-changed', () => {
-    if (open === 'word') loadWordChanges(pop).catch(fail);
   });
   item(bar, 'Đăng xuất', async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.reload(); });
   bar.lastChild.title = me.name;
