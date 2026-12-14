@@ -52,12 +52,14 @@ public static class Web
         app.MapGet("/api/inspect", async (int folderId, string path) =>
         {
             // Chỉ đọc tập tin đang được giám sát, không đọc đường dẫn tùy ý.
-            var file = (await store.FilesAsync(folderId)).FirstOrDefault(f => f.Path == path);
+            var files = await store.FilesAsync(folderId);
+            var file = files.FirstOrDefault(f => f.Path == path || f.PreviousPath == path)
+                ?? (await store.FolderAsync(folderId) is { IsFile: true } ? files.SingleOrDefault() : null);
             if (file is null) return Results.NotFound(new { error = "Tập tin không còn được giám sát." });
             var lines = file.Status == "deleted" ? null : WordDiff.Load(store.DataPath, file.Hash);
             var before = WordDiff.Load(store.DataPath, file.BaselineHash);
-            var changes = file.Status == "modified" && before is not null && lines is not null ? WordDiff.Compare(before, lines) : null;
-            return Results.Ok(new { file.Status, file.ModifiedAt, file.Hash, file.BaselineHash, savedBy = file.Status == "deleted" ? null : WordDiff.SavedBy(file.Path), lines, changes });
+            var changes = file.Hash != file.BaselineHash && before is not null && lines is not null ? WordDiff.Compare(before, lines) : null;
+            return Results.Ok(new { file.Path, file.PreviousPath, file.Status, file.ModifiedAt, file.Hash, file.BaselineHash, savedBy = file.Status == "deleted" ? null : WordDiff.SavedBy(file.Path), lines, changes });
         });
 
         app.MapGet("/api/preview", async (int folderId, string path, bool? raw) =>
@@ -75,7 +77,8 @@ public static class Web
             var result = new List<object>();
             foreach (var alert in await store.AlertsAsync())
             {
-                if (!alert.Path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) || alert.Kind != "modified") continue;
+                if (!alert.Path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) ||
+                    alert.Kind is not ("modified" or "moved" or "renamed") || alert.CurrentHash == alert.OldHash) continue;
                 var before = WordDiff.Load(store.DataPath, alert.OldHash);
                 var after = WordDiff.Load(store.DataPath, alert.CurrentHash);
                 var changes = before is null || after is null ? null : WordDiff.Compare(before, after);

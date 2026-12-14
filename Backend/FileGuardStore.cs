@@ -100,6 +100,11 @@ public sealed class FileGuardStore
         await EnsureColumnAsync(connection, "folders", "ignore_temporary", "INTEGER NOT NULL DEFAULT 1");
         await EnsureColumnAsync(connection, "folders", "is_paused", "INTEGER NOT NULL DEFAULT 0");
         await EnsureColumnAsync(connection, "folders", "is_file", "INTEGER NOT NULL DEFAULT 0");
+        await EnsureColumnAsync(connection, "files", "tracking_id", "TEXT NULL");
+        await EnsureColumnAsync(connection, "observed_files", "previous_path", "TEXT NULL");
+        var lookup = connection.CreateCommand();
+        lookup.CommandText = "CREATE INDEX IF NOT EXISTS ix_observed_origin ON observed_files(folder_id,COALESCE(previous_path,path))";
+        await lookup.ExecuteNonQueryAsync();
         await EnsureColumnAsync(connection, "alerts", "dismissed_at", "TEXT NULL");
         await EnsureColumnAsync(connection, "alerts", "old_hash", "TEXT NULL");
         await EnsureColumnAsync(connection, "alerts", "previous_path", "TEXT NULL");
@@ -257,18 +262,19 @@ public sealed class FileGuardStore
         await using var connection = Open(); await connection.OpenAsync();
         var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT f.folder_id,d.path,f.path,COALESCE(o.hash,f.hash),f.hash,
+            SELECT f.folder_id,d.path,COALESCE(o.path,f.path),COALESCE(o.hash,f.hash),f.hash,
               COALESCE(o.size,f.size),COALESCE(o.modified_at,f.modified_at,''),
-              CASE WHEN o.path IS NULL THEN CASE WHEN d.last_scanned_at IS NULL THEN 'pending' ELSE 'deleted' END WHEN o.hash=f.hash THEN 'intact' ELSE 'modified' END
-              ,COALESCE(o.last_seen,d.last_scanned_at,'')
+              CASE WHEN o.path IS NULL THEN CASE WHEN d.last_scanned_at IS NULL THEN 'pending' ELSE 'deleted' END
+                   WHEN o.previous_path IS NOT NULL THEN o.status WHEN o.hash=f.hash THEN 'intact' ELSE 'modified' END,
+              COALESCE(o.last_seen,d.last_scanned_at,''),o.previous_path,f.tracking_id
             FROM files f JOIN folders d ON d.id=f.folder_id
-            LEFT JOIN observed_files o ON o.folder_id=f.folder_id AND o.path=f.path
+            LEFT JOIN observed_files o ON o.folder_id=f.folder_id AND COALESCE(o.previous_path,o.path)=f.path
             WHERE ($folder IS NULL OR f.folder_id=$folder)
             UNION ALL
-            SELECT o.folder_id,d.path,o.path,o.hash,NULL,o.size,o.modified_at,'added',o.last_seen
+            SELECT o.folder_id,d.path,o.path,o.hash,NULL,o.size,o.modified_at,'added',o.last_seen,NULL,NULL
             FROM observed_files o JOIN folders d ON d.id=o.folder_id
             LEFT JOIN files f ON f.folder_id=o.folder_id AND f.path=o.path
-            WHERE f.path IS NULL AND ($folder IS NULL OR o.folder_id=$folder)
+            WHERE f.path IS NULL AND o.previous_path IS NULL AND ($folder IS NULL OR o.folder_id=$folder)
             ORDER BY 3 COLLATE NOCASE
             """;
         command.Parameters.AddWithValue("$folder", folderId is null ? DBNull.Value : folderId.Value);
@@ -282,7 +288,8 @@ public sealed class FileGuardStore
                 state = "empty";
             var item = new FileDto(reader.GetInt32(0), reader.GetString(1), path, reader.GetString(3),
                 reader.IsDBNull(4) ? null : reader.GetString(4), size, reader.GetString(6), state,
-                reader.IsDBNull(8) ? "" : reader.GetString(8));
+                reader.IsDBNull(8) ? "" : reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetString(9),
+                reader.IsDBNull(10) ? null : reader.GetString(10));
             if (!string.IsNullOrWhiteSpace(status) && !item.Status.Equals(status, StringComparison.OrdinalIgnoreCase)) continue;
             if (!string.IsNullOrWhiteSpace(search) && !item.Path.Contains(search, StringComparison.OrdinalIgnoreCase) && !item.FolderPath.Contains(search, StringComparison.OrdinalIgnoreCase)) continue;
             result.Add(item);
@@ -316,21 +323,21 @@ public sealed class FileGuardStore
         finally { _writeGate.Release(); }
     }
 
-    public async Task<ScanResult> ApplyScanAsync(int folderId, string root, List<FileRow> current, IReadOnlySet<string> ignoredExtensions, string scanKind, bool recursive = true)
+    public async Task<ScanResult> ApplyScanAsync(int folderId, string root, List<FileRow> current, IReadOnlySet<string> ignoredExtensions, string scanKind, bool recursive, bool singleFile)
     {
         await _writeGate.WaitAsync();
         try
         {
             await using var connection = Open(); await connection.OpenAsync(); await using var transaction = connection.BeginTransaction();
-            var baseline = new Dictionary<string, FileRow>(StringComparer.OrdinalIgnoreCase);
+            var baseline = new Dictionary<string, FileRow>(StringComparer.Ordinal);
             var ignoredBaselinePaths = new List<string>();
-            var oldRead = connection.CreateCommand(); oldRead.Transaction = transaction; oldRead.CommandText = "SELECT path,hash,size,modified_at FROM files WHERE folder_id=$id"; oldRead.Parameters.AddWithValue("$id", folderId);
+            var oldRead = connection.CreateCommand(); oldRead.Transaction = transaction; oldRead.CommandText = "SELECT path,hash,size,modified_at,tracking_id FROM files WHERE folder_id=$id"; oldRead.Parameters.AddWithValue("$id", folderId);
             await using (var reader = await oldRead.ExecuteReaderAsync()) while (await reader.ReadAsync())
             {
                 var path = reader.GetString(0);
                 // Đuôi bị bỏ qua hoặc nằm ngoài phạm vi quét thì không so sánh (tránh báo xóa giả).
-                if (IsIgnoredExtension(path, ignoredExtensions) || (!recursive && !string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase))) ignoredBaselinePaths.Add(path);
-                else baseline[path] = new(path, reader.GetString(1), reader.GetInt64(2), reader.GetString(3));
+                if (!singleFile && (IsIgnoredExtension(path, ignoredExtensions) || (!recursive && !string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase)))) ignoredBaselinePaths.Add(path);
+                else baseline[path] = new(path, reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4));
             }
             foreach (var path in ignoredBaselinePaths)
             {
@@ -340,28 +347,35 @@ public sealed class FileGuardStore
                     removeIgnored.Parameters.AddWithValue("$id", folderId); removeIgnored.Parameters.AddWithValue("$path", path); await removeIgnored.ExecuteNonQueryAsync();
                 }
             }
-            var currentByPath = current.ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
-            var currentIssues = new Dictionary<string, (string Kind, FileRow? File, string Detail)>(StringComparer.OrdinalIgnoreCase);
+            var currentByPath = current.ToDictionary(file => file.Path, StringComparer.Ordinal);
+            var currentIssues = new Dictionary<string, (string Kind, FileRow? File, string Detail)>(StringComparer.Ordinal);
             foreach (var expected in baseline.Values)
             {
-                if (!currentByPath.TryGetValue(expected.Path, out var actual)) currentIssues[expected.Path] = ("deleted", null, "Không tìm thấy tập tin trong lần quét mới nhất.");
+                if (!currentByPath.TryGetValue(expected.Path, out var actual)) currentIssues[expected.Path] = ("deleted", null, "Không tìm thấy tệp ở vị trí cũ. Tệp có thể đã bị xóa hoặc chuyển sang nơi khác.");
                 else if (!string.Equals(expected.Hash, actual.Hash, StringComparison.OrdinalIgnoreCase)) currentIssues[expected.Path] = ("modified", actual, "Mã SHA-256 hiện tại khác với mốc gốc.");
             }
             foreach (var actual in current.Where(file => !baseline.ContainsKey(file.Path))) currentIssues[actual.Path] = ("added", actual, "Tập tin chưa có trong mốc đối chiếu.");
-            var renameSources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var renameSources = new Dictionary<string, string>(StringComparer.Ordinal);
             var deletedFiles = baseline.Values.Where(file => !currentByPath.ContainsKey(file.Path)).ToList();
             var addedFiles = current.Where(file => !baseline.ContainsKey(file.Path)).ToList();
             foreach (var added in addedFiles)
             {
-                var renamedFrom = deletedFiles.FirstOrDefault(file => file.Hash.Equals(added.Hash, StringComparison.OrdinalIgnoreCase));
+                // A single-file scan only supplies an alternate path after verifying its identity.
+                // For a folder, never infer a move from equal content alone.
+                var renamedFrom = singleFile ? deletedFiles.SingleOrDefault()
+                    : deletedFiles.FirstOrDefault(file => added.TrackingId != null && file.TrackingId == added.TrackingId);
                 if (renamedFrom is null) continue;
                 renameSources[added.Path] = renamedFrom.Path;
-                currentIssues[added.Path] = ("renamed", added, $"Tập tin được đổi tên từ {Path.GetFileName(renamedFrom.Path)}.");
+                var moved = !string.Equals(Path.GetDirectoryName(renamedFrom.Path), Path.GetDirectoryName(added.Path), StringComparison.OrdinalIgnoreCase);
+                var renamed = Path.GetFileName(renamedFrom.Path) != Path.GetFileName(added.Path);
+                var description = moved ? (renamed ? "Tệp đã di chuyển và đổi tên" : "Tệp đã di chuyển") : "Tệp đã đổi tên";
+                if (renamedFrom.Hash != added.Hash) description += " và nội dung cũng đã thay đổi";
+                currentIssues[added.Path] = (moved ? "moved" : "renamed", added, $"{description} từ {renamedFrom.Path} đến {added.Path}.");
                 currentIssues.Remove(renamedFrom.Path);
                 deletedFiles.Remove(renamedFrom);
             }
 
-            var openAlerts = new Dictionary<string, (long Id, string Kind, string? Hash, bool Dismissed)>(StringComparer.OrdinalIgnoreCase);
+            var openAlerts = new Dictionary<string, (long Id, string Kind, string? Hash, bool Dismissed)>(StringComparer.Ordinal);
             var alertsRead = connection.CreateCommand(); alertsRead.Transaction = transaction; alertsRead.CommandText = "SELECT id,path,kind,current_hash,dismissed_at IS NOT NULL FROM alerts WHERE folder_id=$id AND resolved_at IS NULL AND acknowledged_at IS NULL"; alertsRead.Parameters.AddWithValue("$id", folderId);
             await using (var reader = await alertsRead.ExecuteReaderAsync()) while (await reader.ReadAsync()) openAlerts[reader.GetString(1)] = (reader.GetInt64(0), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), Convert.ToInt32(reader.GetValue(4)) != 0);
 
@@ -371,7 +385,8 @@ public sealed class FileGuardStore
                 if (!currentIssues.TryGetValue(old.Key, out var issue) || issue.Kind != old.Value.Kind || (old.Value.Dismissed && !string.Equals(old.Value.Hash, issue.File?.Hash, StringComparison.OrdinalIgnoreCase)))
                 {
                     var close = connection.CreateCommand(); close.Transaction = transaction; close.CommandText = "UPDATE alerts SET resolved_at=$at WHERE id=$id"; close.Parameters.AddWithValue("$at", now); close.Parameters.AddWithValue("$id", old.Value.Id); await close.ExecuteNonQueryAsync();
-                    if (!currentIssues.ContainsKey(old.Key)) await InsertEventAsync(connection, transaction, folderId, old.Key, "restored", "Tập tin đã trở lại trạng thái khớp với mốc gốc.", now);
+                    if (!currentIssues.ContainsKey(old.Key) && baseline.TryGetValue(old.Key, out var restored) && currentByPath.GetValueOrDefault(old.Key)?.Hash == restored.Hash)
+                        await InsertEventAsync(connection, transaction, folderId, old.Key, "restored", "Tập tin đã trở lại trạng thái khớp với mốc gốc.", now);
                 }
             }
             foreach (var (path, issue) in currentIssues)
@@ -395,16 +410,25 @@ public sealed class FileGuardStore
                     : baseline.TryGetValue(path, out var originalBaseline) ? originalBaseline.Hash : null;
                 add.Parameters.AddWithValue("$folder", folderId); add.Parameters.AddWithValue("$path", path); add.Parameters.AddWithValue("$kind", issue.Kind); add.Parameters.AddWithValue("$at", now); add.Parameters.AddWithValue("$detail", issue.Detail); add.Parameters.AddWithValue("$oldHash", oldHash is null ? DBNull.Value : oldHash); add.Parameters.AddWithValue("$hash", issue.File?.Hash is null ? DBNull.Value : issue.File.Hash); add.Parameters.AddWithValue("$previousPath", renameSources.GetValueOrDefault(path) is { } oldPath ? oldPath : DBNull.Value);
                 await add.ExecuteNonQueryAsync();
-                var eventKind = renameSources.ContainsKey(path) ? "renamed" : issue.Kind;
-                await InsertEventAsync(connection, transaction, folderId, path, eventKind, issue.Detail, now);
+                await InsertEventAsync(connection, transaction, folderId, path, issue.Kind, issue.Detail, now);
                 newAlerts++;
             }
 
             var clearObserved = connection.CreateCommand(); clearObserved.Transaction = transaction; clearObserved.CommandText = "DELETE FROM observed_files WHERE folder_id=$id"; clearObserved.Parameters.AddWithValue("$id", folderId); await clearObserved.ExecuteNonQueryAsync();
             foreach (var actual in current)
             {
-                var status = baseline.TryGetValue(actual.Path, out var expected) ? (expected.Hash.Equals(actual.Hash, StringComparison.OrdinalIgnoreCase) ? "intact" : "modified") : "added";
-                await InsertFileAsync(connection, transaction, "observed_files", folderId, actual, status, now);
+                var previous = renameSources.GetValueOrDefault(actual.Path);
+                var status = currentIssues.TryGetValue(actual.Path, out var issue) ? issue.Kind : "intact";
+                await InsertFileAsync(connection, transaction, "observed_files", folderId, actual, status, now, previous);
+                if (actual.TrackingId != null && baseline.TryGetValue(previous ?? actual.Path, out var expected) && actual.TrackingId != expected.TrackingId)
+                {
+                    // Office can replace the file on save. Track the new ID without trusting new content.
+                    var track = connection.CreateCommand(); track.Transaction = transaction;
+                    track.CommandText = "UPDATE files SET tracking_id=$key WHERE folder_id=$id AND path=$path";
+                    track.Parameters.AddWithValue("$key", actual.TrackingId);
+                    track.Parameters.AddWithValue("$id", folderId); track.Parameters.AddWithValue("$path", expected.Path);
+                    await track.ExecuteNonQueryAsync();
+                }
             }
             await UpdateFolderScanAsync(connection, transaction, folderId, now, null);
             await InsertEventAsync(connection, transaction, folderId, root, scanKind, $"Hoàn tất quét · {current.Count} tập tin · {newAlerts} cảnh báo mới.", now);
@@ -413,12 +437,13 @@ public sealed class FileGuardStore
         finally { _writeGate.Release(); }
     }
 
-    private static async Task InsertFileAsync(SqliteConnection connection, SqliteTransaction transaction, string table, int folderId, FileRow file, string status, string now)
+    private static async Task InsertFileAsync(SqliteConnection connection, SqliteTransaction transaction, string table, int folderId, FileRow file, string status, string now, string? previousPath = null)
     {
         var command = connection.CreateCommand(); command.Transaction = transaction;
         command.CommandText = table == "files"
-            ? "INSERT INTO files(folder_id,path,hash,size,modified_at) VALUES($id,$path,$hash,$size,$modified)"
-            : "INSERT INTO observed_files(folder_id,path,hash,size,modified_at,status,last_seen) VALUES($id,$path,$hash,$size,$modified,$status,$seen)";
+            ? "INSERT INTO files(folder_id,path,hash,size,modified_at,tracking_id) VALUES($id,$path,$hash,$size,$modified,$extra)"
+            : "INSERT INTO observed_files(folder_id,path,hash,size,modified_at,status,last_seen,previous_path) VALUES($id,$path,$hash,$size,$modified,$status,$seen,$extra)";
+        command.Parameters.AddWithValue("$extra", (object?)(table == "files" ? file.TrackingId : previousPath) ?? DBNull.Value);
         command.Parameters.AddWithValue("$id", folderId); command.Parameters.AddWithValue("$path", file.Path); command.Parameters.AddWithValue("$hash", file.Hash); command.Parameters.AddWithValue("$size", file.Size); command.Parameters.AddWithValue("$modified", file.ModifiedAt);
         if (table != "files") { command.Parameters.AddWithValue("$status", status); command.Parameters.AddWithValue("$seen", now); }
         await command.ExecuteNonQueryAsync();
@@ -472,7 +497,7 @@ public sealed class FileGuardStore
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
 
-    public async Task AcknowledgeAlertAsync(long id, string? currentHash, FileRow? currentFile)
+    public async Task<int?> AcknowledgeAlertAsync(long id, string? currentHash, FileRow? currentFile, bool followOutside)
     {
         await _writeGate.WaitAsync();
         try
@@ -486,15 +511,41 @@ public sealed class FileGuardStore
                 folderId = reader.GetInt32(0); path = reader.GetString(1); previousPath = reader.IsDBNull(2) ? null : reader.GetString(2);
             }
             var now = Now();
+            int? newId = null;
             if (previousPath is not null)
             {
-                foreach (var table in new[] { "files", "observed_files" })
+                if (currentFile is null) throw new InvalidOperationException("Tệp đã đổi vị trí lần nữa. Hãy quét lại.");
+                if (followOutside)
                 {
-                    var removePrevious = connection.CreateCommand(); removePrevious.Transaction = transaction; removePrevious.CommandText = $"DELETE FROM {table} WHERE folder_id=$folder AND path=$path";
-                    removePrevious.Parameters.AddWithValue("$folder", folderId); removePrevious.Parameters.AddWithValue("$path", previousPath); await removePrevious.ExecuteNonQueryAsync();
+                    // The original directory stays registered. Only the moved file follows it out.
+                    var register = connection.CreateCommand(); register.Transaction = transaction;
+                    register.CommandText = """
+                        INSERT INTO folders(path,added_at,last_scanned_at,include_subdirectories,ignore_temporary,is_paused,is_file)
+                        SELECT $path,$now,$now,0,ignore_temporary,is_paused,1 FROM folders WHERE id=$id
+                        RETURNING id
+                        """;
+                    register.Parameters.AddWithValue("$path", path); register.Parameters.AddWithValue("$now", now);
+                    register.Parameters.AddWithValue("$id", folderId);
+                    newId = Convert.ToInt32(await register.ExecuteScalarAsync());
                 }
+                var move = connection.CreateCommand(); move.Transaction = transaction;
+                move.CommandText = """
+                    UPDATE folders SET path=$path WHERE id=$folder AND is_file=1 AND path=$previous;
+                    UPDATE files SET folder_id=$target,path=$path,tracking_id=$key WHERE folder_id=$folder AND path=$previous;
+                    UPDATE observed_files SET folder_id=$target,previous_path=NULL,
+                        status=CASE WHEN hash=(SELECT hash FROM files WHERE folder_id=$target AND path=$path)
+                            THEN 'intact' ELSE 'modified' END
+                    WHERE folder_id=$folder AND path=$path;
+                    """;
+                move.Parameters.AddWithValue("$folder", folderId); move.Parameters.AddWithValue("$path", path);
+                move.Parameters.AddWithValue("$target", newId ?? folderId);
+                move.Parameters.AddWithValue("$previous", previousPath);
+                move.Parameters.AddWithValue("$key", (object?)currentFile.TrackingId ?? DBNull.Value);
+                try { await move.ExecuteNonQueryAsync(); }
+                catch (SqliteException error) when (error.SqliteErrorCode == 19)
+                { throw new InvalidOperationException("Đường dẫn mới đã được giám sát. Hãy kiểm tra danh sách vị trí."); }
             }
-            if (currentFile is null)
+            else if (currentFile is null)
             {
                 foreach (var table in new[] { "files", "observed_files" })
                 {
@@ -504,15 +555,19 @@ public sealed class FileGuardStore
             }
             else
             {
-                var upsert = connection.CreateCommand(); upsert.Transaction = transaction; upsert.CommandText = "INSERT INTO files(folder_id,path,hash,size,modified_at) VALUES($folder,$path,$hash,$size,$modified) ON CONFLICT(folder_id,path) DO UPDATE SET hash=excluded.hash,size=excluded.size,modified_at=excluded.modified_at";
+                var upsert = connection.CreateCommand(); upsert.Transaction = transaction; upsert.CommandText = "INSERT INTO files(folder_id,path,hash,size,modified_at,tracking_id) VALUES($folder,$path,$hash,$size,$modified,$key) ON CONFLICT(folder_id,path) DO UPDATE SET hash=excluded.hash,size=excluded.size,modified_at=excluded.modified_at,tracking_id=excluded.tracking_id";
+                upsert.Parameters.AddWithValue("$key", (object?)currentFile.TrackingId ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$folder", folderId); upsert.Parameters.AddWithValue("$path", path); upsert.Parameters.AddWithValue("$hash", currentFile.Hash); upsert.Parameters.AddWithValue("$size", currentFile.Size); upsert.Parameters.AddWithValue("$modified", currentFile.ModifiedAt); await upsert.ExecuteNonQueryAsync();
                 var observed = connection.CreateCommand(); observed.Transaction = transaction;
                 observed.CommandText = "INSERT INTO observed_files(folder_id,path,hash,size,modified_at,status,last_seen) VALUES($folder,$path,$hash,$size,$modified,'intact',$seen) ON CONFLICT(folder_id,path) DO UPDATE SET hash=excluded.hash,size=excluded.size,modified_at=excluded.modified_at,status='intact',last_seen=excluded.last_seen";
                 observed.Parameters.AddWithValue("$folder", folderId); observed.Parameters.AddWithValue("$path", path); observed.Parameters.AddWithValue("$hash", currentFile.Hash); observed.Parameters.AddWithValue("$size", currentFile.Size); observed.Parameters.AddWithValue("$modified", currentFile.ModifiedAt); observed.Parameters.AddWithValue("$seen", now); await observed.ExecuteNonQueryAsync();
             }
             var ack = connection.CreateCommand(); ack.Transaction = transaction; ack.CommandText = "UPDATE alerts SET acknowledged_at=$at,resolved_at=$at,current_hash=$hash WHERE id=$id"; ack.Parameters.AddWithValue("$at", now); ack.Parameters.AddWithValue("$hash", currentHash is null ? DBNull.Value : currentHash); ack.Parameters.AddWithValue("$id", id); await ack.ExecuteNonQueryAsync();
-            await InsertEventAsync(connection, transaction, folderId, path, "acknowledged", currentFile is null ? "Cảnh báo đã xác nhận; tập tin không còn tồn tại trong mốc chuẩn." : "Cảnh báo đã xác nhận; mã SHA-256 hiện tại được đặt làm mốc mới.", now);
+            var detail = previousPath is not null ? $"Đã cập nhật đường dẫn từ {previousPath} đến {path}. Giữ nguyên mốc SHA-256."
+                : currentFile is null ? "Cảnh báo đã xác nhận; tập tin không còn tồn tại trong mốc chuẩn." : "Cảnh báo đã xác nhận; mã SHA-256 hiện tại được đặt làm mốc mới.";
+            await InsertEventAsync(connection, transaction, folderId, path, "acknowledged", detail, now);
             await transaction.CommitAsync();
+            return newId;
         }
         finally { _writeGate.Release(); }
     }

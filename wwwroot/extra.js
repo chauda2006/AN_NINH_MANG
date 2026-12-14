@@ -74,7 +74,7 @@
   const item = (parent, label, action) => { const b = el('button', '', label); b.onclick = action; parent.append(b); };
 
   const fail = error => showRequestError(error);
-  const label = { intact: 'Nguyên vẹn', modified: 'ĐÃ BỊ SỬA', added: 'Mới thêm', deleted: 'Đã bị xóa', pending: 'Chưa quét', empty: 'Tệp Word rỗng (0 byte)' };
+  const label = { intact: 'Nguyên vẹn', modified: 'ĐÃ BỊ SỬA', added: 'Mới thêm', deleted: 'Không tìm thấy ở vị trí cũ', pending: 'Chưa quét', empty: 'Tệp Word rỗng (0 byte)', renamed: 'Tệp đã đổi tên', moved: 'Tệp đã di chuyển' };
   let view = null, viewRequest = 0;
   const closeView = () => { viewRequest++; view?.remove(); view = null; };
   const openView = title => {
@@ -84,15 +84,22 @@
   const showFile = async (folderId, path, previous = null) => {
     const request = ++viewRequest;
     const d = await (await send(`/api/inspect?folderId=${folderId}&path=${encodeURIComponent(path)}`)).json();
-    const signature = [d.status, d.hash, d.baselineHash, d.modifiedAt].join('|');
+    path = d.path;
+    const signature = [path, d.previousPath, d.status, d.hash, d.baselineHash, d.modifiedAt].join('|');
     if (request !== viewRequest || previous?.dataset.signature === signature) return;
     const box = openView(path.split(/[\\/]/).pop());
     box.dataset.signature = signature;
     box.refresh = () => showFile(folderId, path, box);
     const tools = box.querySelector('.gx-tools'); item(tools, 'Danh sách tập tin', () => showFolder(folderId)); tools.prepend(tools.lastChild);
     if (d.status === 'empty') box.append(el('p', 'gx-old', 'Tệp này có 0 byte. Không có nội dung Word để đối chiếu.'));
-    box.append(el('p', '', `Đường dẫn đang giám sát: ${path}`),
-      el('p', '', `Trạng thái: ${label[d.status] || d.status}`),
+    if (d.previousPath) {
+      box.append(el('p', 'gx-old', 'Vị trí cũ · ' + d.previousPath), el('p', 'gx-new', 'Vị trí mới · ' + path));
+      const alert = state.alerts.find(a => a.folderId === Number(folderId) && a.path === path && a.previousPath === d.previousPath);
+      if (alert) item(tools, 'Chấp nhận đường dẫn mới', async event => {
+        if (await handleAlert(alert.id, 'accept', event.currentTarget)) closeView();
+      });
+    } else box.append(el('p', '', `Đường dẫn đang giám sát: ${path}`));
+    box.append(el('p', '', `Trạng thái: ${d.previousPath ? relocationTitle(d.status, d.previousPath, path) : label[d.status] || d.status}`),
       el('p', '', `Người lưu cuối: ${d.savedBy || 'Không xác định được (file không ghi tên)'}`),
       el('p', '', `Sửa lúc: ${d.modifiedAt ? new Date(d.modifiedAt).toLocaleString('vi-VN') : 'Không rõ'}`));
     if (d.changes) {
@@ -124,7 +131,7 @@
       const changed = new Set((d.changes || []).filter(c => c.after != null).map(c => c.where));
       for (const line of d.lines) if (line.text) box.append(el('p', changed.has(line.where) ? 'gx-new' : '', `${line.where}: ${line.text}`));
     }
-    box.append(el('p', '', `SHA-256 gốc: ${d.baselineHash || '(chưa có)'}`), el('p', '', `SHA-256 hiện tại: ${d.status === 'deleted' ? '(đã xóa)' : d.hash}`));
+    box.append(el('p', '', `SHA-256 gốc: ${d.baselineHash || '(chưa có)'}`), el('p', '', `SHA-256 hiện tại: ${d.status === 'deleted' ? '(không tìm thấy)' : d.hash}`));
   };
   const kinds = [['Word', /\.docx?$/i], ['Excel', /\.(xlsx?|csv)$/i], ['PowerPoint', /\.pptx?$/i], ['PDF', /\.pdf$/i],
     ['Hình ảnh', /\.(png|jpe?g|gif|webp|bmp)$/i], ['File nén', /\.(zip|rar|7z)$/i], ['Văn bản và mã nguồn', /\.(txt|md|json|xml|cs|js|html|css|py|sql)$/i]];
@@ -144,7 +151,8 @@
       const kind = kindOf(f.path);
       if (kind !== last) box.append(el('h3', 'gx-kind', `${kindName(kind)} (${files.filter(x => kindOf(x.path) === kind).length})`));
       last = kind;
-      item(box, `${f.path.slice(f.folderPath.length + 1) || pathName(f.path)}  (${label[f.status] || f.status})`, () => showFile(folderId, f.path).catch(fail));
+      const name = f.path.startsWith(f.folderPath) ? f.path.slice(f.folderPath.length + 1) : '';
+      item(box, `${name || pathName(f.path)}  (${label[f.status] || f.status})`, () => showFile(folderId, f.path).catch(fail));
     }
     box.scrollTop = scroll;
   };

@@ -250,6 +250,13 @@ h1 { margin: 6px 0 4px; color: #1A261B; font-size: 28px; font-weight: 750; lette
 .alert-body strong { overflow: hidden; color: #1A261B; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .alert-path { overflow: hidden; color: #407F3E; font: 10px "JetBrains Mono", Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
 .alert-detail { color: #407F3E; font-size: 10px; }
+.alert-path.old-location, .alert-path.new-location {
+  white-space: normal; overflow-wrap: anywhere; padding: 4px 7px; border-radius: 5px; font-size: 11px;
+}
+.alert-path.old-location { background: #fce8e6; color: #783732; }
+.alert-path.new-location { background: #e6f4ea; color: #215235; }
+.file-status.status-relocated, .event-symbol.kind-moved { background: #e6effc; border-color: #86a7ce; color: #23496c; }
+#toast-region { z-index: 970; }
 .acknowledge-button { min-height: 34px; font-size: 10px; white-space: nowrap; }
 .heading-actions { display: flex; align-items: center; gap: 8px; }
 .settings-layout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(330px,.9fr); align-items: start; gap: 15px; }

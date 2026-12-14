@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap&subset=vietnamese" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=3">
+  <link rel="stylesheet" href="/styles.css?v=4">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,800&display=swap">
   <link rel="stylesheet" href="/theme.css?v=5">
   <script src="/theme.js?v=4"></script>
@@ -120,12 +120,12 @@
 
       <section class="view-pane" id="view-files" aria-labelledby="files-title" hidden>
         <div class="page-heading"><div><div class="eyebrow">KIỂM KÊ TÍNH TOÀN VẸN</div><h1 id="files-title">Tập tin</h1><p class="page-description">Đối chiếu nội dung hiện tại với mốc SHA-256 đã lưu.</p></div><button class="button button-secondary" id="refresh-files"><span class="button-icon">↻</span> Làm mới</button></div>
-        <section class="surface files-surface"><div class="history-toolbar"><div><strong>Danh sách tập tin</strong><span id="files-count">0 tập tin</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="file-search" placeholder="Tìm tên hoặc đường dẫn"></label><select id="file-folder-filter" aria-label="Lọc theo thư mục"><option value="all">Tất cả thư mục</option></select><select id="file-status-filter" aria-label="Lọc trạng thái"><option value="all">Mọi trạng thái</option><option value="intact">Nguyên vẹn</option><option value="modified">Đã chỉnh sửa</option><option value="deleted">Bị xóa</option><option value="added">Mới thêm</option></select></div></div><div class="files-table-head"><span>TẬP TIN / ĐƯỜNG DẪN</span><span>SHA-256 HIỆN TẠI</span><span>TRẠNG THÁI</span><span>DUNG LƯỢNG</span></div><div id="files-list" class="files-list"></div><div class="empty-state" id="files-empty" hidden><span class="empty-icon">▤</span><strong>Chưa có tập tin phù hợp</strong><p>Thêm thư mục hoặc thay đổi bộ lọc để xem tập tin.</p><button class="button button-primary button-small" data-open-view="folders">Quản lý vị trí</button></div></section>
+        <section class="surface files-surface"><div class="history-toolbar"><div><strong>Danh sách tập tin</strong><span id="files-count">0 tập tin</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="file-search" placeholder="Tìm tên hoặc đường dẫn"></label><select id="file-folder-filter" aria-label="Lọc theo thư mục"><option value="all">Tất cả thư mục</option></select><select id="file-status-filter" aria-label="Lọc trạng thái"><option value="all">Mọi trạng thái</option><option value="intact">Nguyên vẹn</option><option value="modified">Đã chỉnh sửa</option><option value="deleted">Không tìm thấy</option><option value="added">Mới thêm</option></select></div></div><div class="files-table-head"><span>TẬP TIN / ĐƯỜNG DẪN</span><span>SHA-256 HIỆN TẠI</span><span>TRẠNG THÁI</span><span>DUNG LƯỢNG</span></div><div id="files-list" class="files-list"></div><div class="empty-state" id="files-empty" hidden><span class="empty-icon">▤</span><strong>Chưa có tập tin phù hợp</strong><p>Thêm thư mục hoặc thay đổi bộ lọc để xem tập tin.</p><button class="button button-primary button-small" data-open-view="folders">Quản lý vị trí</button></div></section>
       </section>
 
       <section class="view-pane" id="view-alerts" aria-labelledby="alerts-title" hidden>
         <div class="page-heading"><div><div class="eyebrow">CẦN BẠN XEM XÉT</div><h1 id="alerts-title">Cảnh báo</h1><p class="page-description">Thay đổi mới so với mốc chuẩn. Xác nhận để chấp nhận trạng thái hiện tại.</p></div><span class="alert-summary" id="alert-summary">0 cảnh báo đang mở</span></div>
-        <section class="surface alerts-surface"><div class="history-toolbar"><div><strong>Cảnh báo đang mở</strong><span>Các thay đổi này chưa được xác nhận</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="alert-search" placeholder="Tìm tên tập tin"></label><select id="alert-filter" aria-label="Lọc loại cảnh báo"><option value="all">Tất cả loại</option><option value="modified">Đã chỉnh sửa</option><option value="deleted">Đã xóa</option><option value="added">Mới thêm</option></select></div></div><div id="alerts-list" class="alerts-list"></div><div class="empty-state" id="alerts-empty" hidden><span class="empty-icon empty-icon-safe">✓</span><strong>Không có cảnh báo cần xử lý</strong><p>FileGuard sẽ thông báo khi phát hiện thay đổi mới.</p></div></section>
+        <section class="surface alerts-surface"><div class="history-toolbar"><div><strong>Cảnh báo đang mở</strong><span>Các thay đổi này chưa được xác nhận</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="alert-search" placeholder="Tìm tên tập tin"></label><select id="alert-filter" aria-label="Lọc loại cảnh báo"><option value="all">Tất cả loại</option><option value="modified">Đã chỉnh sửa</option><option value="deleted">Không tìm thấy</option><option value="added">Mới thêm</option></select></div></div><div id="alerts-list" class="alerts-list"></div><div class="empty-state" id="alerts-empty" hidden><span class="empty-icon empty-icon-safe">✓</span><strong>Không có cảnh báo cần xử lý</strong><p>FileGuard sẽ thông báo khi phát hiện thay đổi mới.</p></div></section>
       </section>
 
       <section class="view-pane" id="view-history" aria-labelledby="history-title" hidden>
@@ -134,7 +134,7 @@
           <div class="heading-actions"><button class="button button-secondary" id="export-history">↓ Xuất CSV</button><button class="button button-secondary" id="clear-history">Xóa lịch sử</button></div>
         </div>
         <section class="surface history-surface">
-          <div class="history-toolbar"><div><strong>Nhật ký sự kiện</strong><span id="history-count">0 sự kiện</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="history-search" placeholder="Tìm theo tên hoặc đường dẫn"></label><select id="history-filter" aria-label="Lọc loại sự kiện"><option value="all">Tất cả sự kiện</option><option value="added">Tập tin mới</option><option value="modified">Tập tin chỉnh sửa</option><option value="deleted">Tập tin bị xóa</option><option value="renamed">Tập tin đổi tên</option><option value="baseline">Mốc đối chiếu</option></select></div></div>
+          <div class="history-toolbar"><div><strong>Nhật ký sự kiện</strong><span id="history-count">0 sự kiện</span></div><div class="history-filters"><label class="search-field"><span>⌕</span><input id="history-search" placeholder="Tìm theo tên hoặc đường dẫn"></label><select id="history-filter" aria-label="Lọc loại sự kiện"><option value="all">Tất cả sự kiện</option><option value="added">Tập tin mới</option><option value="modified">Tập tin chỉnh sửa</option><option value="deleted">Không tìm thấy</option><option value="renamed">Tập tin đổi tên</option><option value="baseline">Mốc đối chiếu</option></select></div></div>
           <div class="history-table-head"><span>LOẠI SỰ KIỆN</span><span>TẬP TIN</span><span>VỊ TRÍ GIÁM SÁT</span><span>THỜI GIAN</span></div>
           <div id="history-list" class="history-list"></div>
           <div id="history-empty" class="empty-state history-empty" hidden><span class="empty-icon empty-icon-safe">✓</span><strong>Không tìm thấy sự kiện</strong><p>Lịch sử sẽ được cập nhật khi FileGuard phát hiện thay đổi.</p></div>
@@ -153,7 +153,7 @@
   </main>
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   <div class="modal-backdrop" id="confirm-modal" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><span class="dialog-icon">!</span><h2 id="confirm-title">Xác nhận thao tác</h2><p id="confirm-message"></p><div class="dialog-actions"><button class="button button-secondary" id="confirm-cancel">Hủy</button><button class="button button-danger" id="confirm-accept">Xác nhận</button></div></section></div>
-  <script src="/app.js?v=10"></script>
-<script src="extra.js?v=15" defer></script>
+  <script src="/app.js?v=11"></script>
+<script src="extra.js?v=16" defer></script>
 </body>
 </html>

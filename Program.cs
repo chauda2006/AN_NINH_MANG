@@ -114,6 +114,15 @@ public static class FileGuardHost
         });
 
         app.MapPost("/api/scan", async () => Results.Ok(await monitor.ScanAllAsync()));
+        app.MapPost("/api/alerts/{id:long}/locate", async (long id, LocateFileRequest request) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Path) || !Path.IsPathFullyQualified(request.Path))
+                return Results.BadRequest(new { error = "Hãy chọn tệp ở vị trí mới." });
+            try { await monitor.LocateAsync(id, request.Path); return Results.Ok(new { located = true }); }
+            catch (InvalidOperationException error) { return Results.Conflict(new { error = error.Message }); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            { return Results.BadRequest(new { error = "Không đọc được tệp đã chọn." }); }
+        });
         app.MapPost("/api/alerts/{id:long}/acknowledge", async (long id) =>
         {
             try { await monitor.AcknowledgeAlertAsync(id); return Results.Ok(new { acknowledged = true }); }

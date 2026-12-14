@@ -42,6 +42,12 @@ FileGuard lưu mã SHA-256 và phần chữ dùng để so sánh Word trong `dat
 
 Khi bật giám sát thời gian thực, đợi khoảng 5–6 giây sau khi lưu hoặc bấm **Quét toàn bộ**. Mục **Cảnh báo** hiển thị thay đổi SHA-256. **Thay đổi Word** so sánh các đoạn và ô bảng trong thân tài liệu của các cảnh báo sửa đổi đang mở. Thay đổi ảnh, định dạng, đầu trang và chân trang có thể làm đổi mã băm mà không làm đổi phần chữ được so sánh.
 
+### Khi tệp đổi tên hoặc di chuyển
+
+Mở **Cảnh báo** để xem **Vị trí cũ** và **Vị trí mới**. Bấm **Chấp nhận đường dẫn mới** để cập nhật nơi giám sát. Thao tác này giữ mốc SHA-256 cũ. Nếu nội dung cũng thay đổi, FileGuard hiển thị cảnh báo chỉnh sửa riêng. Khi tệp được chuyển ra ngoài thư mục đang theo dõi, FileGuard tiếp tục theo dõi thư mục cũ và đăng ký riêng tệp ở vị trí mới.
+
+FileGuard dùng mã định danh của Windows để tìm tệp trên cùng ổ đĩa khi hệ thống tệp hỗ trợ. Hãy quét một lần sau khi nâng cấp để ghi nhận mã định danh. Nếu di chuyển qua ổ khác hoặc công cụ đồng bộ tạo tệp mới, ứng dụng có thể chỉ báo **Không tìm thấy ở vị trí cũ**. Với tệp được giám sát riêng, bấm **Chọn vị trí mới**, chọn đúng tệp và kiểm tra đường dẫn trước khi xác nhận. FileGuard đối chiếu SHA-256 với mốc gốc cho trường hợp chọn thủ công.
+
 Kiểm thử trên Windows với PowerShell 7 bằng `dotnet build -c Release` rồi `./tests/WordMonitoring.ps1`. Bài thử dùng dữ liệu riêng trong `obj/`.
 
 ## Capabilities
