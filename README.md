@@ -48,7 +48,33 @@ FileGuard scans the selected folders and watches for file system events while th
 
 ## Tài khoản
 
-Mở ứng dụng hoặc truy cập http://localhost:5286 nếu dùng bản web. Lần đầu, bấm **Đăng ký**, điền tên, nhập mật khẩu hai lần rồi chọn **Tạo tài khoản**. Lần sau chọn **Đăng nhập**. Tùy chọn **Ghi nhớ tên đăng nhập** chỉ lưu tên trên thiết bị này. Tài khoản lưu trong `data/users.db`. Mật khẩu được băm bằng PBKDF2-SHA256 kèm salt. Sai 5 lần thì khóa 1 phút.
+Mở ứng dụng hoặc truy cập http://localhost:5286 nếu dùng bản web. Lần đầu, bấm **Đăng ký**, điền tên, địa chỉ Gmail khôi phục và nhập mật khẩu hai lần rồi chọn **Tạo tài khoản**. Kiểm tra kỹ địa chỉ vì ứng dụng chỉ kiểm tra định dạng lúc tạo tài khoản. Tùy chọn **Ghi nhớ tên đăng nhập** chỉ lưu tên trên thiết bị này. Tài khoản lưu trong `data/users.db`. Mật khẩu được băm bằng PBKDF2-SHA256 kèm salt. Sai 5 lần thì khóa 1 phút.
+
+### Quên mật khẩu và đổi mật khẩu
+
+- Khi còn nhớ mật khẩu, chọn **Cài đặt → Đổi mật khẩu** hoặc **Quên mật khẩu? → Đổi mật khẩu**. Nhập mật khẩu hiện tại và mật khẩu mới hai lần. Cách này không cần Internet hoặc Gmail.
+- Nếu quên mật khẩu, điền tên tài khoản rồi bấm **Quên mật khẩu?**. Nếu chưa điền tên, nhập tên và bấm **Gửi mã qua Gmail**. FileGuard chỉ dùng Gmail đã liên kết. Tài khoản cũ cần liên kết trước trong **Cài đặt → Gmail khôi phục**.
+- Khi dịch vụ gửi thư của dự án hoạt động, nhập mã 6 chữ số và mật khẩu mới hai lần trong cùng phiên FileGuard. Mã hết hạn sau 5 phút hoặc 5 lần sai. Có thể yêu cầu mã mới sau 60 giây. Đăng nhập lại sau khi đổi thành công. Mật khẩu riêng của tệp `.fguard` không thay đổi.
+
+Bản đóng gói mặc định đã kết nối Apps Script gửi mã của dự án. Người quản lý có thể đổi URL khi biên dịch theo hướng dẫn [dịch vụ gửi mã](MailService/README.md). Ứng dụng không yêu cầu người dùng cấu hình hộp thư gửi. Khi dịch vụ không khả dụng, FileGuard hiển thị thông báo và vẫn cho đổi bằng mật khẩu hiện tại.
+
+## Kiểm tra toàn vẹn khi chuyển tệp
+
+Trong **Tập tin**, chọn **So sánh mã hash** ở dòng cần kiểm tra. Chọn **Chọn tệp nhận được…** hoặc dán mã SHA-256 gồm 64 ký tự từ bên gửi rồi bấm **So sánh**. FileGuard đọc lại tệp đang giám sát tại thời điểm kiểm tra, không phụ thuộc vào lần quét gần nhất. Kết quả đối chiếu không thay đổi tệp, cảnh báo hay mốc giám sát.
+
+- **Toàn vẹn** cho biết hai mã SHA-256 trùng nhau. Tên và vị trí hai tệp có thể khác nhau.
+- **Không trùng khớp** cho biết dữ liệu khác nhau. Mã hash không xác định nguyên nhân khác biệt. Nếu bản trên máy đã khác mốc giám sát, ứng dụng hiển thị lưu ý riêng.
+- Với tệp đã khóa, đối chiếu cùng bản `.fguard` đã chuyển đi. Không cần mở khóa. Bản giải mã hoặc bản khóa lại có mã khác. Khi chuyển tệp, hãy lưu mã ở thời điểm gửi để kiểm tra lại nếu bản gốc tiếp tục được chỉnh sửa.
+
+## Nhận diện bản tải xuống trùng tên
+
+Sau khi đăng nhập, FileGuard kiểm tra khoảng 5 giây một lần trên Windows. Ví dụ, bạn đã giám sát `BaoCao.docx` rồi tải `BaoCao (1).docx` hoặc `BaoCao (2).docx` vào Downloads hoặc thư mục chứa tệp gốc. FileGuard cũng nhận ra `BaoCao.docx` trong Downloads nếu tệp gốc ở thư mục khác. Tên trùng chỉ là gợi ý, hãy kiểm tra đủ hai đường dẫn.
+
+- Chọn **So sánh nội dung** trong thông báo. Dùng **Trước** và **Tiếp** nếu có nhiều cặp. FileGuard so sánh hai tệp trên đĩa bằng SHA-256. Đối với DOCX đọc được, ứng dụng hiển thị tối đa 100 thay đổi đầu tiên trong đoạn văn và ô bảng.
+- Chọn **Bỏ qua** để ẩn đề xuất cho phiên bản đó. Cả hai tệp vẫn còn trên đĩa. Đóng hộp thoại nếu muốn xem lại sau.
+- Nếu cần giữ nội dung cũ, hãy sao lưu trước. Đóng tài liệu, chọn **Thay thế tệp gốc** rồi **Xác nhận ghi đè**. FileGuard kiểm tra lại cả hai mã SHA-256, giữ bản tải xuống, thay nội dung tại đường dẫn gốc và quét lại. Mốc đối chiếu vẫn được giữ đến khi bạn chấp nhận thay đổi trong **Cảnh báo**.
+
+Chỉ xét các bản được tạo hoặc sửa từ khi bắt đầu giám sát. Bản tải xuống cần là tệp cục bộ đã tải xong, có nội dung, không bị khóa bằng FileGuard. FileGuard không quét các thư mục con khác của Downloads để tìm bản trùng. Nếu trình duyệt lưu ở nơi khác, hãy chọn lưu cạnh tệp gốc. Khi trình duyệt ghi đè trực tiếp lên tệp gốc, xem cảnh báo chỉnh sửa thông thường.
 
 ## Giám sát và so sánh tệp Word
 

@@ -8,10 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap&subset=vietnamese" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=4">
+  <link rel="stylesheet" href="/styles.css?v=5">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,800&display=swap">
   <link rel="stylesheet" href="/theme.css?v=6">
-  <link rel="stylesheet" href="/auth.css?v=1">
+  <link rel="stylesheet" href="/auth.css?v=3">
+  <link rel="stylesheet" href="/downloads.css?v=1">
   <script src="/theme.js?v=5"></script>
 </head>
 <body class="auth-pending">
@@ -44,7 +45,31 @@
             <input id="auth-name" autocomplete="username" spellcheck="false" autocapitalize="off" required placeholder="Nhập tên đăng nhập">
           </div>
         </div>
-        <div class="auth-field">
+        <div class="auth-field" id="auth-email-field" hidden>
+          <label for="auth-email">Gmail khôi phục</label>
+          <div class="auth-control">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg>
+            <input id="auth-email" type="email" autocomplete="email" spellcheck="false" autocapitalize="off" placeholder="ten@gmail.com" disabled>
+          </div>
+        </div>
+        <div class="auth-field" id="auth-code-field" hidden>
+          <label for="auth-code">Mã xác nhận trong Gmail</label>
+          <div class="auth-control">
+            <input id="auth-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 chữ số" disabled>
+            <button type="button" class="auth-link" id="auth-resend">Gửi lại mã</button>
+          </div>
+        </div>
+        <div class="auth-field" hidden>
+          <label for="auth-current">Mật khẩu hiện tại</label>
+          <div class="auth-control">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#auth-lock"/></svg>
+            <input id="auth-current" autocomplete="current-password" type="password" placeholder="Nhập mật khẩu hiện tại" disabled>
+            <button type="button" class="auth-reveal" aria-label="Hiện mật khẩu hiện tại" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#auth-eye"/><path class="slash" d="m3 3 18 18"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="auth-field" id="auth-password-field">
           <label for="auth-password">Mật khẩu</label>
           <div class="auth-control">
             <svg viewBox="0 0 24 24" aria-hidden="true"><g id="auth-lock"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></g></svg>
@@ -67,21 +92,16 @@
         <p id="auth-caps" role="status" hidden>Caps Lock đang bật.</p>
         <div id="auth-options">
           <label><input type="checkbox" id="auth-remember">Ghi nhớ tên đăng nhập</label>
-          <button type="button" class="auth-link" id="auth-help">Cần trợ giúp?</button>
+          <button type="button" class="auth-link" id="auth-recover">Quên mật khẩu?</button>
         </div>
         <p id="auth-error" role="alert"></p>
+        <p id="auth-status" role="status"></p>
         <button id="auth-submit" type="submit"><span>Đăng nhập</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <p id="auth-alternative" hidden>Còn nhớ mật khẩu? <button type="button" class="auth-link" id="auth-change">Đổi mật khẩu</button></p>
         <p class="auth-switch"><span>Chưa có tài khoản?</span> <button type="button" class="auth-link" id="auth-switch">Đăng ký</button></p>
       </form>
       <p class="auth-local"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v6q0 6-9 10-9-4-9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg>Tài khoản được lưu trên máy này</p>
     </div>
-    <dialog id="auth-guide" aria-labelledby="auth-guide-title">
-      <h2 id="auth-guide-title">Trợ giúp đăng nhập</h2>
-      <p>Dùng tài khoản đã tạo trong FileGuard trên máy này. Mật khẩu đăng nhập và mật khẩu khóa từng tệp là hai mật khẩu riêng.</p>
-      <p>Nếu nhập sai, hãy kiểm tra Caps Lock và bộ gõ tiếng Việt. Sau 5 lần sai liên tiếp, hãy đợi 1 phút rồi thử lại.</p>
-      <p>FileGuard chưa hỗ trợ đặt lại mật khẩu. Tạo tài khoản mới không giúp mở khóa tệp đã mã hóa.</p>
-      <form method="dialog"><button class="auth-link">Đóng</button></form>
-    </dialog>
   </main>
   <aside class="sidebar" aria-label="Điều hướng chính">
     <a class="brand" href="#overview" aria-label="FileGuard, tổng quan">
@@ -138,6 +158,11 @@
     <div class="notification-dropdown" id="notification-dropdown" hidden><div class="notification-dropdown-head"><strong>C&#7843;nh b&#225;o m&#7899;i nh&#7845;t</strong><button type="button" id="notification-view-all">Xem t&#7845;t c&#7843;</button></div><div id="notification-items" class="notification-items"></div></div>
 
     <div class="page-shell">
+      <aside id="download-notice" hidden aria-label="Tệp tải xuống trùng tên">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+        <div aria-live="polite"><strong></strong><span></span></div>
+        <button class="button button-secondary" type="button" id="download-review">So sánh nội dung</button>
+      </aside>
       <section class="view-pane active" id="view-overview" aria-labelledby="overview-title">
         <div class="page-heading">
           <div><div class="eyebrow" id="today"></div><h1 id="overview-title">Trung tâm bảo vệ</h1><p class="page-description">Tình trạng toàn vẹn dữ liệu trên thiết bị của bạn.</p></div>
@@ -213,6 +238,26 @@
 
       <section class="view-pane" id="view-settings" aria-labelledby="settings-title" hidden>
         <div class="page-heading"><div><div class="eyebrow">TÙY CHỈNH BẢO VỆ</div><h1 id="settings-title">Cài đặt</h1><p class="page-description">Thiết lập cách FileGuard theo dõi và lưu dữ liệu trên thiết bị.</p></div></div>
+        <section id="gmail-settings" class="surface" hidden>
+          <h2>Gmail khôi phục</h2>
+          <p>Liên kết Gmail để nhận mã đổi mật khẩu đăng nhập. Kiểm tra kỹ địa chỉ trước khi lưu.</p>
+          <form id="gmail-link" method="post">
+            <label>Gmail khôi phục<input type="email" autocomplete="email" required placeholder="ten@gmail.com"></label>
+            <label>Mật khẩu FileGuard hiện tại<input type="password" autocomplete="current-password" required></label>
+            <button type="submit" class="button button-secondary">Liên kết Gmail</button>
+          </form>
+          <p role="status"></p>
+          <details id="account-password">
+            <summary>Đổi mật khẩu</summary>
+            <form id="account-change" method="post">
+              <label>Mật khẩu hiện tại<input type="password" autocomplete="current-password" required></label>
+              <label>Mật khẩu mới<input type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+              <label>Xác nhận mật khẩu mới<input type="password" autocomplete="new-password" required></label>
+              <button type="submit" class="button button-secondary">Lưu mật khẩu mới</button>
+            </form>
+            <p role="alert"></p>
+          </details>
+        </section>
         <div class="settings-layout"><section class="surface settings-surface"><div class="surface-heading"><div><h2>Quét và giám sát</h2><p>Áp dụng cho tất cả thư mục đang theo dõi</p></div></div><div class="setting-row"><div><strong>Chu kỳ quét tự động</strong><span>Quét lại thư mục nền theo lịch đã chọn.</span></div><select id="setting-interval"><option value="0">Tắt quét định kỳ</option><option value="1">Mỗi 1 phút</option><option value="5">Mỗi 5 phút</option><option value="15">Mỗi 15 phút</option><option value="30">Mỗi 30 phút</option><option value="60">Mỗi 60 phút</option></select></div><div class="setting-row"><div><strong>Theo dõi thư mục con</strong><span>Quét và theo dõi các thư mục con bên trong.</span></div><label class="switch"><input type="checkbox" id="setting-recursive"><span></span></label></div><div class="setting-row"><div><strong>Tự động quét khi mở ứng dụng</strong><span>Đối chiếu tập tin ngay khi FileGuard khởi động.</span></div><label class="switch"><input type="checkbox" id="setting-startup"><span></span></label></div><div class="setting-row"><div><strong>Theo d&#245;i th&#7901;i gian th&#7921;c</strong><span>D&#249;ng FileSystemWatcher sau s&#7921; ki&#7879;n t&#7853;p tin.</span></div><label class="switch"><input type="checkbox" id="setting-watcher"><span></span></label></div><div class="setting-row setting-extensions"><div><strong>&#272;u&#244;i t&#7853;p tin ngo&#7841;i l&#7879;</strong><span>Ph&#226;n t&#225;ch b&#7857;ng d&#7845;u ph&#7849;y, v&#237; d&#7909; .tmp, .log, .bak.</span></div><input id="setting-ignored-extensions" type="text" placeholder=".tmp, .log"></div><div class="settings-actions"><span id="settings-status"></span><button class="button button-primary" id="save-settings">Lưu cài đặt</button></div></section>
           <section class="surface settings-surface data-tools"><div class="surface-heading"><div><h2>Dữ liệu cục bộ</h2><p>Database SQLite lưu trên máy tính này</p></div></div><div class="setting-row"><div><strong>Sao lưu database</strong><span>Tạo và tải bản sao lưu SQLite về máy.</span></div><button class="button button-secondary" id="backup-database">Tạo bản sao lưu</button></div><div class="setting-row"><div><strong>Tạo lại trạng thái chuẩn</strong><span>Cập nhật mốc SHA-256 cho tất cả thư mục.</span></div><button class="button button-secondary" id="baseline-all">Tạo lại baseline</button></div><div class="database-location"><span>VỊ TRÍ DATABASE</span><code>data/fileguard.db</code></div></section></div>
       </section>
@@ -222,8 +267,46 @@
   </main>
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   <div class="modal-backdrop" id="confirm-modal" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><span class="dialog-icon">!</span><h2 id="confirm-title">Xác nhận thao tác</h2><p id="confirm-message"></p><div class="dialog-actions"><button class="button button-secondary" id="confirm-cancel">Hủy</button><button class="button button-danger" id="confirm-accept">Xác nhận</button></div></section></div>
-  <script src="/app.js?v=13"></script>
-  <script src="/auth.js?v=1"></script>
-  <script src="/extra.js?v=18" defer></script>
+  <dialog id="download-dialog" aria-labelledby="download-title">
+    <header><h2 id="download-title">Tệp tải xuống trùng tên</h2><button id="download-close" type="button" aria-label="Đóng">×</button></header>
+    <div class="download-body">
+      <div id="download-nav">
+        <button type="button" class="button button-secondary" id="download-prev">← Trước</button>
+        <span></span>
+        <button type="button" class="button button-secondary" id="download-next">Tiếp →</button>
+      </div>
+      <div id="download-pair"></div>
+      <p id="download-result" role="status"></p>
+      <div id="download-diff"></div>
+    </div>
+    <footer>
+      <p id="download-confirm" hidden>Thay nội dung tệp gốc bằng bản tải xuống? Nội dung cũ sẽ bị ghi đè. Bản tải xuống vẫn ở vị trí hiện tại. Hãy sao lưu nếu cần giữ bản cũ.</p>
+      <p id="download-error" role="alert"></p>
+      <div>
+        <button type="button" class="button button-secondary" id="download-ignore">Bỏ qua</button>
+        <button type="button" class="button button-secondary" id="download-cancel" hidden>Hủy</button>
+        <button type="button" class="button button-primary" id="download-replace" disabled>Thay thế tệp gốc</button>
+      </div>
+    </footer>
+  </dialog>
+  <dialog id="hash-dialog" aria-labelledby="hash-title">
+    <header><h2 id="hash-title">So sánh mã hash</h2><button type="button" class="button button-secondary" id="hash-close">Đóng</button></header>
+    <div class="hash-content">
+      <strong id="hash-name"></strong>
+      <p id="hash-path"></p>
+      <p id="hash-tip"></p>
+      <button type="button" id="hash-choose" class="button button-secondary">Chọn tệp nhận được…</button>
+      <form id="hash-form">
+        <label for="hash-input">Hoặc dán mã SHA-256 do bên gửi cung cấp</label>
+        <textarea id="hash-input" rows="2" spellcheck="false" autocomplete="off" placeholder="64 ký tự từ 0–9 và A–F"></textarea>
+        <button class="button button-primary" type="submit">So sánh</button>
+      </form>
+      <div id="hash-result" role="status" aria-live="polite" hidden></div>
+    </div>
+  </dialog>
+  <script src="/app.js?v=15"></script>
+  <script src="/downloads.js?v=1"></script>
+  <script src="/auth.js?v=3"></script>
+  <script src="/extra.js?v=19" defer></script>
 </body>
 </html>

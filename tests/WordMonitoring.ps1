@@ -67,7 +67,7 @@ try {
     }
     if (!$url) { throw 'Startup timeout' }
     $session = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
-    $null = Invoke-TestApi 'auth/register' @{ name = 'word-test'; password = [guid]::NewGuid().ToString() }
+    $null = Invoke-TestApi 'auth/register' @{ name = 'word-test'; email = 'word.test@gmail.com'; password = [guid]::NewGuid().ToString() }
     Write-TestDocument $original 'Ban đầu'
     Write-TestDocument (Join-Path $source 'other.docx') 'Bên cạnh'
     foreach ($route in 'upload','uploads/folder','uploads/new','uploads/file') {
@@ -190,7 +190,7 @@ try {
         if ((Get-Content $secondLog -Raw) -match 'Now listening on:') { break }
         Start-Sleep -Milliseconds 200
     }
-    $null = Invoke-TestApi 'auth/register' @{ name = 'word-restart'; password = [guid]::NewGuid().ToString() }
+    $null = Invoke-TestApi 'auth/register' @{ name = 'word-restart'; email = 'word.restart@gmail.com'; password = [guid]::NewGuid().ToString() }
     $pending = Wait-PathAlert $manual.id $final $afterRestart 'moved'
     $null = Invoke-TestApi "alerts/$($pending.id)/accept" @{}
     if ((Invoke-TestApi "folders/$($manual.id)").path -ne $afterRestart) { throw 'Lost identity after restart' }

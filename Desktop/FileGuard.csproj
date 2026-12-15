@@ -14,7 +14,7 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
     <Product>FileGuard</Product>
-    <Version>1.2.0</Version>
+    <Version>1.6.0</Version>
     <Description>Giám sát toàn vẹn tập tin</Description>
     <Company>Nhóm 6</Company>
   </PropertyGroup>

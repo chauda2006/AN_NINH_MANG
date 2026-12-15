@@ -210,6 +210,59 @@ function protectionButton(file) {
   button.onclick = event => { event.stopPropagation(); promptProtection(file); };
   return button;
 }
+function openHashComparison(file) {
+  const dialog = $('#hash-dialog'), result = $('#hash-result'), input = $('#hash-input');
+  const choose = $('#hash-choose'), form = $('#hash-form'), submit = $('button', form);
+  $('#hash-name').textContent = pathName(file.path);
+  $('#hash-path').textContent = file.path;
+  $('#hash-tip').textContent = file.isLocked
+    ? 'Đang khóa · So sánh với đúng bản .fguard đã gửi. Tệp đã giải mã hoặc khóa lại sẽ có mã khác.'
+    : 'FileGuard tính lại SHA-256 của tệp trên máy. Tệp nhận được có thể mang tên khác.';
+  input.value = '';
+  input.oninput = () => { result.hidden = true; };
+  result.hidden = true;
+  const close = $('#hash-close');
+  close.onclick = () => dialog.close();
+  dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+  function show(kind, title) {
+    result.dataset.kind = kind;
+    result.replaceChildren(make('strong', '', title));
+    result.hidden = false;
+  }
+  async function compare(expectedHash) {
+    if (submit.disabled) return;
+    if (expectedHash !== null && !/^[0-9a-f]{64}$/i.test(expectedHash)) {
+      show('error', 'Nhập đủ 64 ký tự SHA-256 gồm 0–9 và A–F.');
+      input.focus();
+      return;
+    }
+    if (expectedHash === null) input.value = '';
+    choose.disabled = close.disabled = submit.disabled = input.disabled = true;
+    show('working', 'Đang chờ chọn tệp hoặc tính mã SHA-256…');
+    try {
+      const data = await api('/api/files/compare-hash', {
+        method: 'POST', body: JSON.stringify({ folderId: file.folderId, path: file.path, expectedHash })
+      });
+      if (!data) { result.hidden = true; return; }
+      show(data.matches ? 'match' : 'error', data.matches
+        ? 'Toàn vẹn · Hai mã SHA-256 trùng khớp.'
+        : 'Không trùng khớp · Hai mã SHA-256 khác nhau.');
+      if (data.matchesBaseline === false) result.append(make('p', 'hash-warning',
+        'Tệp trên máy khác mốc đã lưu. Kết quả này chỉ đối chiếu với bản hiện tại.'));
+      result.append(make('p', '', 'Tệp đang giám sát'), make('code', '', data.currentHash),
+        make('p', '', data.otherPath || 'Mã bên gửi'), make('code', '', data.expectedHash));
+    } catch (err) { show('error', err.message); }
+    finally {
+      choose.disabled = close.disabled = submit.disabled = input.disabled = false;
+      if (!result.hidden) result.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  choose.onclick = () => compare(null);
+  form.onsubmit = event => { event.preventDefault(); compare(input.value.trim()); };
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
 function renderFiles() {
   const query = $('#file-search').value.trim().toLocaleLowerCase('vi');
   const folder = $('#file-folder-filter').value;
@@ -227,6 +280,13 @@ function renderFiles() {
     if (hashValue) { const copy = make('button', 'copy-hash', 'Sao chép'); copy.type = 'button'; copy.dataset.copyHash = hashValue; copy.title = 'Sao chép mã SHA-256'; hashCell.append(copy); }
     const lock = protectionButton(file);
     if (lock) hashCell.append(lock);
+    if (file.status !== 'deleted' && file.status !== 'pending') {
+      const compare = make('button', 'file-protection compare-hash', 'So sánh mã hash');
+      compare.type = 'button';
+      compare.title = 'So sánh SHA-256 của ' + pathName(file.path);
+      compare.onclick = event => { event.stopPropagation(); openHashComparison(file); };
+      hashCell.append(compare);
+    }
     const size = make('span', 'file-size', formatSize(file.size));
     row.append(identity, hashCell, statusBadge(file.status), size, checked.cloneNode(true));
     return row;
@@ -615,6 +675,7 @@ function initializeDate() {
 function startDashboard() {
   initializeDate();
   bindEvents();
+  startDownloadReview();
   refresh({ announce: false });
   setInterval(() => refresh({ announce: true }), 5000);
 }

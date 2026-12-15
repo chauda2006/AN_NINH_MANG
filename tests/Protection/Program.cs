@@ -8,6 +8,7 @@ var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, Guid
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = root });
 await using var app = await FileGuardHost.CreateAsync(builder, serveStaticFiles: false);
 var store = app.Services.GetRequiredService<FileGuardStore>();
+await RecoveryTests.Run(root);
 var monitor = app.Services.GetRequiredService<FolderMonitor>();
 var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToCharArray();
 static void Check(bool valid, string test)
@@ -29,6 +30,16 @@ var id = await store.AddFolderAsync(file, false, true, true);
 await monitor.AddFolderAsync(id, file, false, true);
 async Task<FileDto> Current() => (await store.FilesAsync(id)).Single();
 var initial = await Current();
+var received = Path.Combine(root, "Bản nhận khác tên.docx");
+File.Copy(file, received);
+var same = await HashComparison.CheckAsync(initial, null, received);
+Check(same.Matches && same.MatchesBaseline == true && same.CurrentHash == initial.Hash, "same bytes with different names");
+Check((await HashComparison.CheckAsync(initial, "  " + initial.Hash.ToLowerInvariant() + " ", null)).Matches, "pasted SHA-256 normalization");
+await Reject<ArgumentException>(() => HashComparison.CheckAsync(initial, "123", null));
+await Reject<ArgumentException>(() => HashComparison.CheckAsync(initial, new string('G', 64), null));
+await Reject<ArgumentException>(() => HashComparison.CheckAsync(initial, null, file));
+File.AppendAllText(received, "khác");
+Check(!(await HashComparison.CheckAsync(initial, null, received)).Matches, "transferred document differs");
 var cache = Path.Combine(store.DataPath, "snapshots", initial.Hash + ".json");
 Check(File.Exists(cache), "sample Word snapshot was created");
 await Reject<InvalidOperationException>(() => monitor.ChangeProtectionAsync(file, null, null, password));
@@ -43,11 +54,18 @@ Check(!File.Exists(file) && !File.Exists(cache) && !encrypted.SequenceEqual(temp
 await monitor.ScanAllAsync();
 Check((await Current()).IsLocked && (await Current()).Path == locked && (await store.AlertsAsync()).Count == 0, "tracked encrypted path, no false alert");
 var lockedState = await Current();
+var protectedReceived = Path.Combine(root, "Bản gửi.docx.fguard");
+File.Copy(locked, protectedReceived);
+Check((await HashComparison.CheckAsync(lockedState, null, protectedReceived)).Matches &&
+    !(await HashComparison.CheckAsync(lockedState, initial.Hash, null)).Matches, "compare ciphertext without a password");
 await Reject<CryptographicException>(() => monitor.ChangeProtectionAsync(locked, id, lockedState.Hash, "wrong password for test".ToCharArray()));
 Check(!File.Exists(file) && File.ReadAllBytes(locked).SequenceEqual(encrypted), "incorrect password changed nothing");
 var damaged = (byte[])encrypted.Clone();
 damaged[^1] ^= 1;
 File.WriteAllBytes(locked, damaged);
+var live = await HashComparison.CheckAsync(lockedState, null, protectedReceived);
+Check(!live.Matches && live.MatchesBaseline == false && File.ReadAllBytes(locked).SequenceEqual(damaged) &&
+    File.ReadAllBytes(protectedReceived).SequenceEqual(encrypted), "live locked mismatch before scan, no changes to files");
 await monitor.ScanAllAsync();
 Check((await store.AlertsAsync()).Single().Kind == "modified", "tampering detected by monitor");
 await Reject<CryptographicException>(() => monitor.ChangeProtectionAsync(locked, null, null, password));
@@ -89,5 +107,6 @@ var protectedWorkbook = await monitor.ChangeProtectionAsync(workbook, workbookId
 Check(protectedWorkbook == workbook + ".fguard" && !File.Exists(workbook), "Excel file has the private .xlsx.fguard extension");
 var restored = await monitor.ChangeProtectionAsync(protectedWorkbook, null, null, password);
 Check(restored == workbook && File.ReadAllBytes(restored).SequenceEqual(xlsx), "Explorer unlock restores original Unicode workbook name and bytes");
+await DownloadTests.Run(root, store, monitor);
 Check(!Directory.EnumerateFiles(root, ".fileguard-stage-*", SearchOption.AllDirectories).Any(), "no staging files left");
 await monitor.StopAsync(default);

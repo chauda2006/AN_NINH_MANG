@@ -84,6 +84,10 @@ public sealed partial class FileGuardStore
               key TEXT PRIMARY KEY,
               value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS dismissed_downloads(
+              id TEXT PRIMARY KEY,
+              folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE
+            );
             CREATE TABLE IF NOT EXISTS locked_baselines(
               folder_id INTEGER NOT NULL,
               locked_hash TEXT NOT NULL,
@@ -152,6 +156,27 @@ public sealed partial class FileGuardStore
     }
 
     public async Task<FolderDto?> FolderAsync(int id) => (await FoldersAsync()).FirstOrDefault(folder => folder.Id == id);
+
+    internal async Task<HashSet<string>> DismissedDownloadsAsync()
+    {
+        await using var connection = Open(); await connection.OpenAsync();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id FROM dismissed_downloads";
+        var ids = new HashSet<string>();
+        await using var rows = await command.ExecuteReaderAsync();
+        while (await rows.ReadAsync()) ids.Add(rows.GetString(0));
+        return ids;
+    }
+
+    internal async Task DismissDownloadAsync(DownloadMatch match)
+    {
+        await using var connection = Open(); await connection.OpenAsync();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT OR IGNORE INTO dismissed_downloads(id, folder_id) SELECT $id, id FROM folders WHERE id=$folder";
+        command.Parameters.AddWithValue("$id", match.Id);
+        command.Parameters.AddWithValue("$folder", match.FolderId);
+        await command.ExecuteNonQueryAsync();
+    }
 
     public async Task<string?> FolderPathAsync(int id)
     {

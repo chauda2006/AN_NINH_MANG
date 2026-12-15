@@ -6,10 +6,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- The Windows host calls FileGuardHost directly and supplies its own runtime. -->
     <ShouldBeValidatedAsExecutableReference>false</ShouldBeValidatedAsExecutableReference>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Desktop/**;data/**;uploads/**;tests/**;build-check/**;backend-check/**;FileGuard.exe</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Desktop/**;MailService/**;data/**;uploads/**;tests/**;build-check/**;backend-check/**;FileGuard.exe</DefaultItemExcludes>
+    <FileGuardMailUrl Condition="'$(FileGuardMailUrl)' == ''">https://script.google.com/macros/s/AKfycbxVVfmfqDoD1y0bojTrPVyLtalA3cUhSL2KIkASGOu6QTMkHDl8ZSZwrni1NdJFi45Htw/exec</FileGuardMailUrl>
   </PropertyGroup>
 
   <ItemGroup>
+    <AssemblyMetadata Include="FileGuardMailUrl" Value="$(FileGuardMailUrl)" />
     <InternalsVisibleTo Include="FileGuard" />
     <InternalsVisibleTo Include="FileGuard.ProtectionTests" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />

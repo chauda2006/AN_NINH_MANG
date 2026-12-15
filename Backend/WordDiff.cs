@@ -18,9 +18,28 @@ public static class WordDiff
         if (File.Exists(target)) return;
         try
         {
-            using var zip = new ZipArchive(new MemoryStream(bytes));
-            using var xml = zip.GetEntry("word/document.xml")!.Open();
-            var body = XDocument.Load(xml).Root!.Element(W + "body")!;
+            using var stream = new MemoryStream(bytes);
+            var lines = Read(stream);
+            if (lines == null) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, JsonSerializer.Serialize(lines));
+        }
+        catch { /* File hỏng hoặc không phải docx thật: vẫn so được bằng SHA-256. */ }
+    }
+
+    // Read comparisons in memory. A download isn't added to the snapshot cache.
+    internal static List<DocLine>? Read(Stream stream)
+    {
+        try
+        {
+            stream.Position = 0;
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+            var part = zip.GetEntry("word/document.xml");
+            if (part is null || part.Length > 32 * 1024 * 1024) return null;
+            using var xml = part.Open();
+            using var reader = System.Xml.XmlReader.Create(xml, new() { MaxCharactersInDocument = 32 * 1024 * 1024 });
+            var body = XDocument.Load(reader).Root?.Element(W + "body");
+            if (body == null) return null;
             var lines = new List<DocLine>();
             var paragraph = 0; var table = 0;
             foreach (var block in body.Elements())
@@ -37,10 +56,10 @@ public static class WordDiff
                     }
                 }
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllText(target, JsonSerializer.Serialize(lines));
+            return lines;
         }
-        catch { /* File hỏng hoặc không phải docx thật: vẫn so được bằng SHA-256. */ }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or System.Xml.XmlException or ArgumentException)
+        { return null; }
     }
 
     // Tên người lưu cuối do Word/Excel/PowerPoint tự ghi trong file.

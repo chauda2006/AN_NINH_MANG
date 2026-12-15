@@ -8,5 +8,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../AN_NINH_MANG.csproj" />
+    <Compile Include="../../MailService/MailCodes.cs" Link="MailCodes.cs" />
   </ItemGroup>
 </Project>

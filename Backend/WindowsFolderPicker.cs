@@ -57,7 +57,7 @@ public static class WindowsFolderPicker
     [DllImport("comdlg32.dll")]
     private static extern uint CommDlgExtendedError();
 
-    private static FolderDialogResult ChooseFile()
+    private static FolderDialogResult ChooseFile(string title)
     {
         const int capacity = 32768;
         var buffer = Marshal.AllocHGlobal(capacity * sizeof(char));
@@ -67,7 +67,7 @@ public static class WindowsFolderPicker
             var dialog = new OpenFileName
             {
                 Size = Marshal.SizeOf<OpenFileName>(), File = buffer, MaxFile = capacity,
-                Title = "Chọn tệp gốc cần giám sát",
+                Title = title,
                 Flags = 0x80000 | 0x1000 | 0x800 | 0x8 // Explorer, existing file/path, no directory change
             };
             if (GetOpenFileName(ref dialog)) return new(Marshal.PtrToStringUni(buffer), false);
@@ -77,7 +77,8 @@ public static class WindowsFolderPicker
         finally { Marshal.FreeHGlobal(buffer); }
     }
 
-    public static Task<FolderDialogResult> OpenAsync(CancellationToken cancellationToken = default, bool file = false)
+    public static Task<FolderDialogResult> OpenAsync(CancellationToken cancellationToken = default, bool file = false,
+        string title = "Chọn tệp gốc cần giám sát")
     {
         if (!OperatingSystem.IsWindows()) return Task.FromResult(new FolderDialogResult(null, true));
         var completion = new TaskCompletionSource<FolderDialogResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -89,7 +90,7 @@ public static class WindowsFolderPicker
             {
                 if (file)
                 {
-                    completion.TrySetResult(ChooseFile());
+                    completion.TrySetResult(ChooseFile(title));
                     return;
                 }
                 displayName = Marshal.AllocHGlobal(1024);

@@ -39,6 +39,7 @@
   document.querySelector('#auth').remove();
   document.body.classList.remove('auth-pending');
   startDashboard();
+  setupGmail(me);
 
   let menu = null;
   const close = () => { menu?.remove(); menu = null; };
